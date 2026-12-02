@@ -31,6 +31,7 @@ public class AuthService : IAuthService
                 IsValid = true,
                 Name = payload.Name,
                 Email = payload.Email,
+                Picture = payload.Picture,
                 GoogleId = payload.Subject,
             };
         }
