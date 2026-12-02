@@ -26,13 +26,7 @@ public class AuthService : IAuthService
 
             var payload = await GoogleJsonWebSignature.ValidateAsync(token, settings);
 
-            return new GoogleValidationResult
-            {
-                IsValid = true,
-                Name = payload.Name,
-                Email = payload.Email,
-                GoogleId = payload.Subject,
-            };
+            return ToValidationResult(payload);
         }
         catch (InvalidJwtException ex)
         {
@@ -42,5 +36,27 @@ public class AuthService : IAuthService
                 ErrorMessage = $"Invalid Google token: {ex.Message}",
             };
         }
+    }
+
+    // Emails are unique and admins are promoted by email, so only accept emails Google has verified
+    public static GoogleValidationResult ToValidationResult(GoogleJsonWebSignature.Payload payload)
+    {
+        if (!payload.EmailVerified)
+        {
+            return new GoogleValidationResult
+            {
+                IsValid = false,
+                ErrorMessage = "Google account email is not verified",
+            };
+        }
+
+        return new GoogleValidationResult
+        {
+            IsValid = true,
+            Name = payload.Name,
+            Email = payload.Email,
+            Picture = payload.Picture,
+            GoogleId = payload.Subject,
+        };
     }
 }
