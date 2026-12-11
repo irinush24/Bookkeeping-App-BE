@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Bookshop_App_BE.Auth;
+using Bookshop_App_BE.ErrorHandling;
 using BookshopApp.Repository;
 using BookshopApp.Services;
 using BookshopApp.Services.Interfaces;
@@ -48,8 +49,15 @@ builder.Services.AddCors(options =>
 
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IUserService, UserService>();
+builder.Services.AddScoped<IBookService, BookService>();
+builder.Services.AddSingleton(TimeProvider.System);
+
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<ServiceExceptionHandler>();
 
 var app = builder.Build();
+
+app.UseExceptionHandler();
 
 if (app.Environment.IsDevelopment())
 {

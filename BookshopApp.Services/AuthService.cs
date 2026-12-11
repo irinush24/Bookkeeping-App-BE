@@ -14,7 +14,7 @@ public class AuthService : IAuthService
         _configuration = configuration;
     }
 
-    public async Task<GoogleValidationResult> ValidateGoogleTokenAsync(string token)
+    public async Task<GoogleValidationResult> ValidateGoogleTokenAsync(string token)    
     {
         try
         {

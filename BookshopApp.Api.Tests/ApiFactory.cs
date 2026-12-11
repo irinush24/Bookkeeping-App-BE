@@ -1,4 +1,6 @@
+using System.Net.Http.Json;
 using BookshopApp.Repository;
+using BookshopApp.Repository.Entities;
 using BookshopApp.Services.Interfaces;
 using BookshopApp.Services.Models;
 using Microsoft.AspNetCore.Hosting;
@@ -8,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace BookshopApp.Api.Tests;
 
@@ -30,7 +33,43 @@ public class ApiFactory : WebApplicationFactory<Program>
 
             services.RemoveAll<IAuthService>();
             services.AddSingleton<IAuthService, FakeAuthService>();
+
+            services.RemoveAll<TimeProvider>();
+            services.AddSingleton<TimeProvider>(Time);
         });
+    }
+
+    // Tests move the clock with Time.Advance(...)
+    public FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero));
+
+    // Signs in a new client as the given Google user; admins are promoted in the database afterwards.
+    public async Task<HttpClient> SignedInClientAsync(string googleId, bool admin = false)
+    {
+        var client = CreateHttpsClient();
+        var response = await client.PostAsJsonAsync("/api/auth/verify", new { token = $"valid:{googleId}:{googleId}@example.com:{googleId}" });
+        response.EnsureSuccessStatusCode();
+
+        if (admin)
+        {
+            await WithDbAsync(async db =>
+            {
+                (await db.Users.SingleAsync(u => u.GoogleId == googleId)).Role = UserRole.Admin;
+                await db.SaveChangesAsync();
+            });
+        }
+
+        return client;
+    }
+
+    public async Task<int> AddBookAsync(string title = "Dune", int stock = 1, decimal price = 10m)
+    {
+        var book = new Book { Title = title, Author = "Author of " + title, Price = price, Stock = stock };
+        await WithDbAsync(async db =>
+        {
+            db.Books.Add(book);
+            await db.SaveChangesAsync();
+        });
+        return book.Id;
     }
 
     // Secure cookies are only sent back over https; redirects are not followed so a 302 stays visible.
