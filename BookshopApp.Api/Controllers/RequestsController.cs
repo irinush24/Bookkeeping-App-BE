@@ -1,5 +1,6 @@
 using Bookshop_App_BE.ApiModels;
 using Bookshop_App_BE.Auth;
+using BookshopApp.Repository.Entities;
 using BookshopApp.Services.Interfaces;
 using BookshopApp.Services.Models;
 using Microsoft.AspNetCore.Authorization;
@@ -25,4 +26,17 @@ public class RequestsController(IRequestService requestService) : ControllerBase
 
     [HttpPost("{id:int}/cancel")]
     public Task<RequestModel> Cancel(int id) => requestService.CancelAsync(User.GetUserId(), id);
+
+    [Authorize(Roles = "Admin")]
+    [HttpGet]
+    public Task<IReadOnlyList<RequestModel>> Queue([FromQuery] RequestStatus status = RequestStatus.Pending) =>
+        requestService.GetByStatusAsync(status);
+
+    [Authorize(Roles = "Admin")]
+    [HttpPost("{id:int}/approve")]
+    public Task<RequestModel> Approve(int id) => requestService.ApproveAsync(User.GetUserId(), id);
+
+    [Authorize(Roles = "Admin")]
+    [HttpPost("{id:int}/reject")]
+    public Task<RequestModel> Reject(int id) => requestService.RejectAsync(User.GetUserId(), id);
 }

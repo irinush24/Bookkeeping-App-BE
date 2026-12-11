@@ -50,7 +50,7 @@ public class BookService(BookshopDbContext db) : IBookService
 
     public Task<BookModel> RestockAsync(int id, int quantity) => ChangeStockAsync(id, quantity);
 
-    public async Task<BookModel> ChangeStockAsync(int bookId, int delta)
+    public async Task<BookModel> ChangeStockAsync(int bookId, int delta, Func<Task>? recheck = null)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -63,6 +63,9 @@ public class BookService(BookshopDbContext db) : IBookService
 
             if (book.Stock + delta < 0)
                 throw new ConflictException("Out of stock");
+
+            if (recheck is not null)
+                await recheck();
 
             book.Stock += delta;
 

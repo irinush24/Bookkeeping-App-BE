@@ -11,6 +11,8 @@ public interface IBookService
     // Stock in the input is ignored.
     Task<BookModel> UpdateAsync(int id, BookInput input);
     Task<BookModel> RestockAsync(int id, int quantity);
-    // Adds delta to the stock and saves; throws ConflictException when stock would go below 0.
-    Task<BookModel> ChangeStockAsync(int bookId, int delta);
+    // Adds delta to the stock and saves, together with any other tracked changes;
+    // throws ConflictException when stock would go below 0.
+    // recheck runs before every save attempt so callers can re-verify their own rules after a concurrency retry.
+    Task<BookModel> ChangeStockAsync(int bookId, int delta, Func<Task>? recheck = null);
 }

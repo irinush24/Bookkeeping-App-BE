@@ -11,4 +11,10 @@ public interface IRequestService
     Task<IReadOnlyList<RequestModel>> GetForUserAsync(int userId);
     // Only the user's own Pending requests; other users' requests answer NotFound.
     Task<RequestModel> CancelAsync(int userId, int requestId);
+    // Admin queue, oldest first.
+    Task<IReadOnlyList<RequestModel>> GetByStatusAsync(RequestStatus status);
+    // Pending only. Takes one copy from stock; Borrow creates a loan, Buy records the price paid.
+    Task<RequestModel> ApproveAsync(int adminId, int requestId);
+    // Pending only; stock is untouched.
+    Task<RequestModel> RejectAsync(int adminId, int requestId);
 }

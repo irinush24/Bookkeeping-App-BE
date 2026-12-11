@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BookshopApp.Services;
 
-public class RequestService(BookshopDbContext db, TimeProvider time) : IRequestService
+public class RequestService(BookshopDbContext db, TimeProvider time, IBookService bookService) : IRequestService
 {
     public async Task<RequestModel> CreateAsync(int userId, int bookId, RequestType type)
     {
@@ -61,6 +61,69 @@ public class RequestService(BookshopDbContext db, TimeProvider time) : IRequestS
         await db.SaveChangesAsync();
 
         return ToModel(request);
+    }
+
+    public async Task<IReadOnlyList<RequestModel>> GetByStatusAsync(RequestStatus status)
+    {
+        var requests = await WithDetails()
+            .Where(r => r.Status == status)
+            .OrderBy(r => r.RequestedAt).ThenBy(r => r.Id)
+            .ToListAsync();
+
+        return requests.Select(ToModel).ToList();
+    }
+
+    public async Task<RequestModel> ApproveAsync(int adminId, int requestId)
+    {
+        var request = await LoadPendingAsync(requestId);
+        var now = time.GetUtcNow().UtcDateTime;
+
+        Decide(request, RequestStatus.Approved, adminId, now);
+        if (request.Type == RequestType.Borrow)
+            request.Loan = new Loan { BorrowedAt = now, DueAt = now.AddDays(Loan.DefaultLoanDays) };
+        else
+            request.PurchasePrice = request.Book.Price;
+
+        // Saves the decision and the stock change together; the recheck stops a second admin
+        // approving the same request when their save is retried after a concurrency conflict
+        await bookService.ChangeStockAsync(request.BookId, -1, recheck: () => EnsureStillPendingAsync(requestId));
+
+        return ToModel(request);
+    }
+
+    public async Task<RequestModel> RejectAsync(int adminId, int requestId)
+    {
+        var request = await LoadPendingAsync(requestId);
+
+        Decide(request, RequestStatus.Rejected, adminId, time.GetUtcNow().UtcDateTime);
+        await db.SaveChangesAsync();
+
+        return ToModel(request);
+    }
+
+    private async Task<Request> LoadPendingAsync(int requestId)
+    {
+        var request = await LoadAsync(requestId);
+
+        if (request.Status != RequestStatus.Pending)
+            throw new ConflictException("This request has already been decided");
+
+        return request;
+    }
+
+    private async Task EnsureStillPendingAsync(int requestId)
+    {
+        var status = await db.Requests.Where(r => r.Id == requestId).Select(r => r.Status).SingleAsync();
+
+        if (status != RequestStatus.Pending)
+            throw new ConflictException("This request has already been decided");
+    }
+
+    private static void Decide(Request request, RequestStatus status, int adminId, DateTime now)
+    {
+        request.Status = status;
+        request.DecidedAt = now;
+        request.DecidedByUserId = adminId;
     }
 
     private IQueryable<Request> WithDetails() =>
