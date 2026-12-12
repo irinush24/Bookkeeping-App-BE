@@ -30,6 +30,17 @@ public class RequestEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task Request_with_numeric_type_returns_400()
+    {
+        var bookId = await _factory.AddBookAsync();
+        var client = await _factory.SignedInClientAsync("g-1");
+
+        var response = await client.PostAsJsonAsync("/api/requests", new { bookId, type = 7 });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Request_for_unknown_book_returns_404()
     {
         var client = await _factory.SignedInClientAsync("g-1");

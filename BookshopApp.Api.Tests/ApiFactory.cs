@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -27,7 +28,8 @@ public class ApiFactory : WebApplicationFactory<Program>
         {
             services.RemoveAll<DbContextOptions<BookshopDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<BookshopDbContext>>();
-            services.AddDbContext<BookshopDbContext>(options => options.UseInMemoryDatabase(_databaseName));
+            services.AddDbContext<BookshopDbContext>(options =>
+                options.UseInMemoryDatabase(_databaseName).AddInterceptors(_concurrentWriter));
 
             services.AddControllers().AddApplicationPart(typeof(ApiFactory).Assembly);
 
@@ -86,6 +88,30 @@ public class ApiFactory : WebApplicationFactory<Program>
             client.DefaultRequestHeaders.Add("X-Requested-With", "XMLHttpRequest");
 
         return client;
+    }
+
+    private readonly ConcurrentWriter _concurrentWriter = new();
+
+    // Runs the change in its own DbContext just before the API's next save, as if another user saved first.
+    // InMemory doesn't generate xmin, so the change must bump Version itself to make the API's save conflict.
+    public void BeforeNextSave(Func<BookshopDbContext, Task> change) =>
+        _concurrentWriter.Pending = () => WithDbAsync(change);
+
+    private class ConcurrentWriter : SaveChangesInterceptor
+    {
+        public Func<Task>? Pending { get; set; }
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            // Cleared before running so the concurrent writer's own save doesn't trigger it again
+            var pending = Pending;
+            Pending = null;
+            if (pending is not null)
+                await pending();
+
+            return result;
+        }
     }
 
     public async Task WithDbAsync(Func<BookshopDbContext, Task> action)

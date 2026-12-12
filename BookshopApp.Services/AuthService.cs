@@ -14,11 +14,15 @@ public class AuthService : IAuthService
         _configuration = configuration;
     }
 
-    public async Task<GoogleValidationResult> ValidateGoogleTokenAsync(string token)    
+    public async Task<GoogleValidationResult> ValidateGoogleTokenAsync(string token)
     {
+        // Without it every sign-in would fail as an "invalid token", hiding the real problem
+        var clientId = _configuration["Authentication:Google:ClientId"];
+        if (string.IsNullOrWhiteSpace(clientId))
+            throw new InvalidOperationException("Missing configuration 'Authentication:Google:ClientId'.");
+
         try
         {
-            var clientId = _configuration["Authentication:Google:ClientId"];
             var settings = new GoogleJsonWebSignature.ValidationSettings()
             {
                 Audience = new List<string> { clientId }

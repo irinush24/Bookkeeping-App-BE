@@ -22,4 +22,7 @@ public class Request
     public decimal? PurchasePrice { get; set; }
 
     public Loan? Loan { get; set; }
+
+    // Maps to Postgres' xmin system column; stops two people deciding the same request at once.
+    public uint Version { get; set; }
 }

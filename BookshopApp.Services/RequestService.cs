@@ -58,7 +58,7 @@ public class RequestService(BookshopDbContext db, TimeProvider time, IBookServic
             throw new ConflictException("Only pending requests can be cancelled");
 
         request.Status = RequestStatus.Cancelled;
-        await db.SaveChangesAsync();
+        await SaveDecisionAsync();
 
         return ToModel(request);
     }
@@ -81,12 +81,25 @@ public class RequestService(BookshopDbContext db, TimeProvider time, IBookServic
         Decide(request, RequestStatus.Approved, adminId, now);
         if (request.Type == RequestType.Borrow)
             request.Loan = new Loan { BorrowedAt = now, DueAt = now.AddDays(Loan.DefaultLoanDays) };
-        else
-            request.PurchasePrice = request.Book.Price;
 
-        // Saves the decision and the stock change together; the recheck stops a second admin
-        // approving the same request when their save is retried after a concurrency conflict
-        await bookService.ChangeStockAsync(request.BookId, -1, recheck: () => EnsureStillPendingAsync(requestId));
+        // Saves the decision and the stock change together. The recheck runs after each reload of the book:
+        // it stops a second admin approving the same request on a retry, and takes the price as it is now
+        try
+        {
+            await bookService.ChangeStockAsync(request.BookId, -1, recheck: async () =>
+            {
+                await EnsureStillPendingAsync(requestId);
+                if (request.Type == RequestType.Buy)
+                    request.PurchasePrice = request.Book.Price;
+            });
+        }
+        catch (DbUpdateException)
+        {
+            // Another admin approved first and our Loan insert hit the unique RequestId index
+            if (await IsDecidedAsync(requestId))
+                throw new ConflictException("This request has already been decided");
+            throw;
+        }
 
         return ToModel(request);
     }
@@ -96,7 +109,7 @@ public class RequestService(BookshopDbContext db, TimeProvider time, IBookServic
         var request = await LoadPendingAsync(requestId);
 
         Decide(request, RequestStatus.Rejected, adminId, time.GetUtcNow().UtcDateTime);
-        await db.SaveChangesAsync();
+        await SaveDecisionAsync();
 
         return ToModel(request);
     }
@@ -111,13 +124,28 @@ public class RequestService(BookshopDbContext db, TimeProvider time, IBookServic
         return request;
     }
 
+    // The request's xmin changed since we loaded it: someone else cancelled or decided it first
+    private async Task SaveDecisionAsync()
+    {
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new ConflictException("This request has already been decided");
+        }
+    }
+
     private async Task EnsureStillPendingAsync(int requestId)
     {
-        var status = await db.Requests.Where(r => r.Id == requestId).Select(r => r.Status).SingleAsync();
-
-        if (status != RequestStatus.Pending)
+        if (await IsDecidedAsync(requestId))
             throw new ConflictException("This request has already been decided");
     }
+
+    // Reads the saved status, not the tracked copy this request may already have changed
+    private Task<bool> IsDecidedAsync(int requestId) =>
+        db.Requests.Where(r => r.Id == requestId).Select(r => r.Status != RequestStatus.Pending).SingleAsync();
 
     private static void Decide(Request request, RequestStatus status, int adminId, DateTime now)
     {

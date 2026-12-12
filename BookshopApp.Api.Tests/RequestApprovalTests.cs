@@ -153,6 +153,92 @@ public class RequestApprovalTests : IDisposable
         Assert.Equal(1, await StockAsync(bookId));
     }
 
+    // Simulates someone else deciding the request between our load and our save
+    private void DecideConcurrently(int requestId, RequestStatus status) =>
+        _factory.BeforeNextSave(async db =>
+        {
+            var request = await db.Requests.SingleAsync(r => r.Id == requestId);
+            request.Status = status;
+            request.Version++;
+            await db.SaveChangesAsync();
+        });
+
+    private async Task<string> StatusAsync(int requestId)
+    {
+        var status = "";
+        await _factory.WithDbAsync(async db => status = (await db.Requests.SingleAsync(r => r.Id == requestId)).Status.ToString());
+        return status;
+    }
+
+    [Fact]
+    public async Task Reject_racing_with_approve_returns_409()
+    {
+        var bookId = await _factory.AddBookAsync(stock: 2);
+        var customer = await _factory.SignedInClientAsync("g-1");
+        var admin = await _factory.SignedInClientAsync("admin", admin: true);
+        var request = await RequestAsync(customer, bookId);
+        DecideConcurrently(request.Id, RequestStatus.Approved);
+
+        var response = await admin.PostAsync($"/api/requests/{request.Id}/reject", null);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("Approved", await StatusAsync(request.Id));
+    }
+
+    [Fact]
+    public async Task Cancel_racing_with_approve_returns_409()
+    {
+        var bookId = await _factory.AddBookAsync(stock: 2);
+        var customer = await _factory.SignedInClientAsync("g-1");
+        var request = await RequestAsync(customer, bookId, "Buy");
+        DecideConcurrently(request.Id, RequestStatus.Approved);
+
+        var response = await customer.PostAsync($"/api/requests/{request.Id}/cancel", null);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("Approved", await StatusAsync(request.Id));
+    }
+
+    [Fact]
+    public async Task Approve_racing_with_reject_returns_409_and_keeps_stock()
+    {
+        var bookId = await _factory.AddBookAsync(stock: 2);
+        var customer = await _factory.SignedInClientAsync("g-1");
+        var admin = await _factory.SignedInClientAsync("admin", admin: true);
+        var request = await RequestAsync(customer, bookId);
+        DecideConcurrently(request.Id, RequestStatus.Rejected);
+
+        var response = await admin.PostAsync($"/api/requests/{request.Id}/approve", null);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("Rejected", await StatusAsync(request.Id));
+        Assert.Equal(2, await StockAsync(bookId));
+        // No "no loan" check: InMemory has no transactions and keeps the Loan insert from the failed save;
+        // Postgres rolls the whole save back
+    }
+
+    [Fact]
+    public async Task Approve_racing_with_same_approve_returns_409()
+    {
+        var bookId = await _factory.AddBookAsync(stock: 2);
+        var customer = await _factory.SignedInClientAsync("g-1");
+        var admin = await _factory.SignedInClientAsync("admin", admin: true);
+        var request = await RequestAsync(customer, bookId);
+        // On Postgres the loser's Loan insert can hit the unique RequestId index instead of an xmin conflict
+        _factory.BeforeNextSave(async db =>
+        {
+            var other = await db.Requests.SingleAsync(r => r.Id == request.Id);
+            other.Status = RequestStatus.Approved;
+            other.Version++;
+            await db.SaveChangesAsync();
+            throw new DbUpdateException("duplicate key value violates unique constraint \"IX_Loans_RequestId\"");
+        });
+
+        var response = await admin.PostAsync($"/api/requests/{request.Id}/approve", null);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
     [Fact]
     public async Task Customer_cannot_approve()
     {
