@@ -26,5 +26,6 @@ public class RequestConfiguration : IEntityTypeConfiguration<Request>
         builder.Property(r => r.Status).HasDefaultValue(RequestStatus.Pending);
         builder.Property(r => r.RequestedAt).HasDefaultValueSql("now()");
         builder.Property(r => r.PurchasePrice).HasColumnType("numeric(10,2)");
+        builder.Property(r => r.Version).IsRowVersion();
     }
 }

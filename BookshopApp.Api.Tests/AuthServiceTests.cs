@@ -1,5 +1,6 @@
 using BookshopApp.Services;
 using Google.Apis.Auth;
+using Microsoft.Extensions.Configuration;
 
 namespace BookshopApp.Api.Tests;
 
@@ -20,6 +21,15 @@ public class AuthServiceTests
 
         Assert.True(result.IsValid);
         Assert.Equal("g-1", result.GoogleId);
+    }
+
+    // A missing ClientId is a server misconfiguration, not a bad token from the user
+    [Fact]
+    public async Task Missing_client_id_throws()
+    {
+        var service = new AuthService(new ConfigurationBuilder().Build());
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ValidateGoogleTokenAsync("any-token"));
     }
 
     [Fact]

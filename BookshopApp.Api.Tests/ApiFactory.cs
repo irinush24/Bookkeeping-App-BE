@@ -1,13 +1,17 @@
+using System.Net.Http.Json;
 using BookshopApp.Repository;
+using BookshopApp.Repository.Entities;
 using BookshopApp.Services.Interfaces;
 using BookshopApp.Services.Models;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace BookshopApp.Api.Tests;
 
@@ -24,13 +28,50 @@ public class ApiFactory : WebApplicationFactory<Program>
         {
             services.RemoveAll<DbContextOptions<BookshopDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<BookshopDbContext>>();
-            services.AddDbContext<BookshopDbContext>(options => options.UseInMemoryDatabase(_databaseName));
+            services.AddDbContext<BookshopDbContext>(options =>
+                options.UseInMemoryDatabase(_databaseName).AddInterceptors(_concurrentWriter));
 
             services.AddControllers().AddApplicationPart(typeof(ApiFactory).Assembly);
 
             services.RemoveAll<IAuthService>();
             services.AddSingleton<IAuthService, FakeAuthService>();
+
+            services.RemoveAll<TimeProvider>();
+            services.AddSingleton<TimeProvider>(Time);
         });
+    }
+
+    // Tests move the clock with Time.Advance(...)
+    public FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero));
+
+    // Signs in a new client as the given Google user; admins are promoted in the database afterwards.
+    public async Task<HttpClient> SignedInClientAsync(string googleId, bool admin = false)
+    {
+        var client = CreateHttpsClient();
+        var response = await client.PostAsJsonAsync("/api/auth/verify", new { token = $"valid:{googleId}:{googleId}@example.com:{googleId}" });
+        response.EnsureSuccessStatusCode();
+
+        if (admin)
+        {
+            await WithDbAsync(async db =>
+            {
+                (await db.Users.SingleAsync(u => u.GoogleId == googleId)).Role = UserRole.Admin;
+                await db.SaveChangesAsync();
+            });
+        }
+
+        return client;
+    }
+
+    public async Task<int> AddBookAsync(string title = "Dune", int stock = 1, decimal price = 10m)
+    {
+        var book = new Book { Title = title, Author = "Author of " + title, Price = price, Stock = stock };
+        await WithDbAsync(async db =>
+        {
+            db.Books.Add(book);
+            await db.SaveChangesAsync();
+        });
+        return book.Id;
     }
 
     // Secure cookies are only sent back over https; redirects are not followed so a 302 stays visible.
@@ -47,6 +88,30 @@ public class ApiFactory : WebApplicationFactory<Program>
             client.DefaultRequestHeaders.Add("X-Requested-With", "XMLHttpRequest");
 
         return client;
+    }
+
+    private readonly ConcurrentWriter _concurrentWriter = new();
+
+    // Runs the change in its own DbContext just before the API's next save, as if another user saved first.
+    // InMemory doesn't generate xmin, so the change must bump Version itself to make the API's save conflict.
+    public void BeforeNextSave(Func<BookshopDbContext, Task> change) =>
+        _concurrentWriter.Pending = () => WithDbAsync(change);
+
+    private class ConcurrentWriter : SaveChangesInterceptor
+    {
+        public Func<Task>? Pending { get; set; }
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            // Cleared before running so the concurrent writer's own save doesn't trigger it again
+            var pending = Pending;
+            Pending = null;
+            if (pending is not null)
+                await pending();
+
+            return result;
+        }
     }
 
     public async Task WithDbAsync(Func<BookshopDbContext, Task> action)
