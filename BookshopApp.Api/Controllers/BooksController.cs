@@ -1,4 +1,5 @@
 using Bookshop_App_BE.ApiModels;
+using Bookshop_App_BE.Auth;
 using BookshopApp.Services.Interfaces;
 using BookshopApp.Services.Models;
 using Microsoft.AspNetCore.Authorization;
@@ -12,10 +13,12 @@ namespace Bookshop_App_BE.Controllers;
 public class BooksController(IBookService bookService) : ControllerBase
 {
     [HttpGet]
-    public Task<IReadOnlyList<BookModel>> Search([FromQuery] string? search) => bookService.SearchAsync(search);
+    // Not named "search": a parameter named like a query key ("search=...") becomes a binding prefix
+    public Task<PagedResult<BookModel>> Search([FromQuery] BookSearch filter) =>
+        bookService.SearchAsync(filter, User.IsInRole("Admin"));
 
     [HttpGet("{id:int}")]
-    public Task<BookModel> Get(int id) => bookService.GetAsync(id);
+    public Task<BookModel> Get(int id) => bookService.GetAsync(id, User.IsInRole("Admin"));
 
     [Authorize(Roles = "Admin")]
     [HttpPost]
@@ -28,6 +31,15 @@ public class BooksController(IBookService bookService) : ControllerBase
     [Authorize(Roles = "Admin")]
     [HttpPut("{id:int}")]
     public Task<BookModel> Update(int id, [FromBody] BookInput input) => bookService.UpdateAsync(id, input);
+
+    // Also rejects the book's pending requests
+    [Authorize(Roles = "Admin")]
+    [HttpPost("{id:int}/archive")]
+    public Task<BookModel> Archive(int id) => bookService.ArchiveAsync(User.GetUserId(), id);
+
+    [Authorize(Roles = "Admin")]
+    [HttpPost("{id:int}/unarchive")]
+    public Task<BookModel> Unarchive(int id) => bookService.UnarchiveAsync(id);
 
     [Authorize(Roles = "Admin")]
     [HttpPost("{id:int}/restock")]

@@ -17,12 +17,14 @@ public class RequestsController(IRequestService requestService) : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateRequestRequest body)
     {
-        var request = await requestService.CreateAsync(User.GetUserId(), body.BookId!.Value, body.Type!.Value);
+        var request = await requestService.CreateAsync(User.GetUserId(), body.BookId!.Value, body.Type!.Value, body.Quantity ?? 1);
         return StatusCode(StatusCodes.Status201Created, request);
     }
 
+    // Optional ?type=Borrow|Buy&status=...; purchase history is ?type=Buy&status=Approved
     [HttpGet("mine")]
-    public Task<IReadOnlyList<RequestModel>> Mine() => requestService.GetForUserAsync(User.GetUserId());
+    public Task<IReadOnlyList<RequestModel>> Mine([FromQuery] RequestType? type, [FromQuery] RequestStatus? status) =>
+        requestService.GetForUserAsync(User.GetUserId(), type, status);
 
     [HttpPost("{id:int}/cancel")]
     public Task<RequestModel> Cancel(int id) => requestService.CancelAsync(User.GetUserId(), id);

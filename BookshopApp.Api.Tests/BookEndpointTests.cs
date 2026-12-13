@@ -28,11 +28,11 @@ public class BookEndpointTests : IDisposable
         await _factory.AddBookAsync("Emma");
         var client = await _factory.SignedInClientAsync("g-1");
 
-        var all = await client.GetFromJsonAsync<List<BookModel>>("/api/books");
-        var found = await client.GetFromJsonAsync<List<BookModel>>("/api/books?search=dun");
+        var all = await client.GetFromJsonAsync<BookPage>("/api/books");
+        var found = await client.GetFromJsonAsync<BookPage>("/api/books?search=dun");
 
-        Assert.Equal(2, all!.Count);
-        Assert.Equal("Dune", Assert.Single(found!).Title);
+        Assert.Equal(2, all!.Items.Count);
+        Assert.Equal("Dune", Assert.Single(found!.Items).Title);
     }
 
     [Fact]

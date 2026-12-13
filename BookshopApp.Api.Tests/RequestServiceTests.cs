@@ -39,11 +39,13 @@ public class RequestServiceTests
                 await recheck();
             book.Stock += delta;
             await db.SaveChangesAsync();
-            return new BookModel(book.Id, book.Title, book.Author, book.Isbn, book.Description, book.CoverUrl, book.Price, book.Stock);
+            return new BookModel(book.Id, book.Title, book.Author, book.Isbn, book.Description, book.CoverUrl, book.Price, book.Stock, book.IsArchived, []);
         }
 
-        public Task<IReadOnlyList<BookModel>> SearchAsync(string? search) => throw new NotImplementedException();
-        public Task<BookModel> GetAsync(int id) => throw new NotImplementedException();
+        public Task<PagedResult<BookModel>> SearchAsync(BookSearch search, bool isAdmin) => throw new NotImplementedException();
+        public Task<BookModel> GetAsync(int id, bool isAdmin) => throw new NotImplementedException();
+        public Task<BookModel> ArchiveAsync(int adminId, int bookId) => throw new NotImplementedException();
+        public Task<BookModel> UnarchiveAsync(int bookId) => throw new NotImplementedException();
         public Task<BookModel> CreateAsync(BookInput input) => throw new NotImplementedException();
         public Task<BookModel> UpdateAsync(int id, BookInput input) => throw new NotImplementedException();
         public Task<BookModel> RestockAsync(int id, int quantity) => throw new NotImplementedException();

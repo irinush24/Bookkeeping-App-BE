@@ -4,13 +4,14 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Bookshop_App_BE.ErrorHandling;
 
-// Turns the services' NotFound/Conflict exceptions into 404/409 ProblemDetails; other exceptions stay 500.
+// Turns the services' BadRequest/NotFound/Conflict exceptions into 400/404/409 ProblemDetails; other exceptions stay 500.
 public class ServiceExceptionHandler(IProblemDetailsService problemDetails) : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception, CancellationToken cancellationToken)
     {
         var status = exception switch
         {
+            BadRequestException => StatusCodes.Status400BadRequest,
             NotFoundException => StatusCodes.Status404NotFound,
             ConflictException => StatusCodes.Status409Conflict,
             _ => 0

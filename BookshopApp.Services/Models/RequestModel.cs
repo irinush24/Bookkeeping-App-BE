@@ -11,4 +11,9 @@ public record RequestModel(
     DateTime RequestedAt,
     DateTime? DecidedAt,
     decimal? PurchasePrice,
-    int? LoanId);
+    int? LoanId,
+    int Quantity,
+    // Purchases only: price per copy (PurchasePrice) times Quantity.
+    decimal? TotalPrice,
+    // Purchases only: when an approved refund gave the money back.
+    DateTime? RefundedAt);

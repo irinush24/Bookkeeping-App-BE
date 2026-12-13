@@ -11,7 +11,9 @@ public class UserServiceTests
         .UseInMemoryDatabase(Guid.NewGuid().ToString())
         .Options);
 
-    private UserService Service => new(_db);
+    private UserService Service => new(_db, new AdminOptions());
+
+    private UserService WithAdmins(params string[] emails) => new(_db, new AdminOptions { Emails = emails });
 
     private static GoogleValidationResult Google(string googleId = "g-1", string email = "ana@example.com",
         string name = "Ana", string? picture = "https://pic/1") => new()
@@ -66,5 +68,31 @@ public class UserServiceTests
     public async Task GetByIdAsync_returns_null_for_unknown_id()
     {
         Assert.Null(await Service.GetByIdAsync(42));
+    }
+
+    [Fact]
+    public async Task Listed_email_signs_in_as_Admin()
+    {
+        var user = await WithAdmins("ANA@example.com ").SignInWithGoogleAsync(Google());
+
+        Assert.Equal("Admin", user.Role);
+    }
+
+    [Fact]
+    public async Task Unlisted_email_stays_Customer()
+    {
+        var user = await WithAdmins("someone@example.com").SignInWithGoogleAsync(Google());
+
+        Assert.Equal("Customer", user.Role);
+    }
+
+    [Fact]
+    public async Task Removing_email_from_list_does_not_demote()
+    {
+        await WithAdmins("ana@example.com").SignInWithGoogleAsync(Google());
+
+        var user = await WithAdmins().SignInWithGoogleAsync(Google());
+
+        Assert.Equal("Admin", user.Role);
     }
 }

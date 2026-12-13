@@ -5,6 +5,7 @@ using Bookshop_App_BE.ErrorHandling;
 using BookshopApp.Repository;
 using BookshopApp.Services;
 using BookshopApp.Services.Interfaces;
+using BookshopApp.Services.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -38,22 +39,28 @@ builder.Services.AddControllers()
 builder.Services.AddBookshopDatabase(builder.Configuration);
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
+// The React app's address(es); override with Cors__AllowedOrigins__0 etc. when deployed.
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowReactApp", policy =>
     {
-        policy.WithOrigins("http://localhost:5173")
+        policy.WithOrigins(allowedOrigins)
                 .AllowAnyHeader()
                 .AllowAnyMethod()
                 .AllowCredentials();
     });
 });
 
+builder.Services.AddSingleton(builder.Configuration.GetSection("Admin").Get<AdminOptions>() ?? new AdminOptions());
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IBookService, BookService>();
 builder.Services.AddScoped<IRequestService, RequestService>();
 builder.Services.AddScoped<ILoanService, LoanService>();
+builder.Services.AddScoped<IGenreService, GenreService>();
+builder.Services.AddScoped<IRefundService, RefundService>();
+builder.Services.AddScoped<IStatsService, StatsService>();
 builder.Services.AddSingleton(TimeProvider.System);
 
 builder.Services.AddProblemDetails();
@@ -61,12 +68,23 @@ builder.Services.AddExceptionHandler<ServiceExceptionHandler>();
 
 var app = builder.Build();
 
+if (app.Configuration.GetValue<bool>("Seed:SampleBooks"))
+{
+    // Needs the database to be migrated first (dotnet ef database update).
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<BookshopDbContext>();
+    var time = scope.ServiceProvider.GetRequiredService<TimeProvider>();
+    await SampleData.SeedBooksAsync(db, time.GetUtcNow().UtcDateTime);
+}
+
 app.UseExceptionHandler();
 
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
-    app.UseSwaggerUI();
+    // Swagger sends the X-Requested-With header like the React app does, so POST/PUT/DELETE pass the check
+    app.UseSwaggerUI(options => options.UseRequestInterceptor(
+        "(request) => { request.headers['X-Requested-With'] = 'XMLHttpRequest'; return request; }"));
 }
 
 app.UseCors("AllowReactApp");

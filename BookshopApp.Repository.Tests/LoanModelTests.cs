@@ -1,4 +1,5 @@
 using BookshopApp.Repository.Entities;
+using Microsoft.EntityFrameworkCore;
 
 namespace BookshopApp.Repository.Tests;
 
@@ -21,5 +22,21 @@ public class LoanModelTests
     public void Loan_default_period_is_14_days()
     {
         Assert.Equal(14, Loan.DefaultLoanDays);
+    }
+
+    [Fact]
+    public void Loan_Version_is_xmin_concurrency_token()
+    {
+        var version = _loan.FindProperty(nameof(Loan.Version))!;
+
+        Assert.True(version.IsConcurrencyToken);
+        Assert.Equal("xmin", version.GetColumnName());
+    }
+
+    [Fact]
+    public void Loan_rules_are_14_day_extension_and_3_active_loans()
+    {
+        Assert.Equal(14, Loan.ExtensionDays);
+        Assert.Equal(3, Loan.MaxActiveLoans);
     }
 }

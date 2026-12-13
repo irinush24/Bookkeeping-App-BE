@@ -4,10 +4,12 @@ namespace BookshopApp.Services.Interfaces;
 
 public interface ILoanService
 {
-    // Newest first, returned loans included.
-    Task<IReadOnlyList<LoanModel>> GetForUserAsync(int userId);
+    // Newest first; all loans unless status is given.
+    Task<IReadOnlyList<LoanModel>> GetForUserAsync(int userId, LoanStatusFilter? status = null);
     // Only the user's own active loan; puts the copy back in stock. Other users' loans answer NotFound.
     Task<LoanModel> ReturnAsync(int userId, int loanId);
+    // Own active loan only (others NotFound): DueAt += 14 days, once, and not when overdue.
+    Task<LoanModel> ExtendAsync(int userId, int loanId);
     // Admin view of loans not returned yet, earliest due first.
     Task<IReadOnlyList<LoanModel>> GetActiveAsync(bool overdueOnly);
 }

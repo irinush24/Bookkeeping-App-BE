@@ -20,9 +20,15 @@ public class ApiFactory : WebApplicationFactory<Program>
 {
     private readonly string _databaseName = Guid.NewGuid().ToString();
 
+    // Each host otherwise watches the appsettings files; with many test hosts that exhausts
+    // the OS limit on file watchers (inotify on Linux) and tests fail at random.
+    static ApiFactory() => Environment.SetEnvironmentVariable("DOTNET_hostBuilder__reloadConfigOnChange", "false");
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("ConnectionStrings:BookshopDb", "Host=unused-in-tests");
+        // Tests add their own books; sample data would change counts and search results.
+        builder.UseSetting("Seed:SampleBooks", "false");
 
         builder.ConfigureTestServices(services =>
         {

@@ -7,25 +7,60 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BookshopApp.Services;
 
-public class BookService(BookshopDbContext db) : IBookService
+public class BookService(BookshopDbContext db, TimeProvider time) : IBookService
 {
     private const int MaxStockAttempts = 3;
+    private const int MaxGenresPerBook = 5;
 
-    public async Task<IReadOnlyList<BookModel>> SearchAsync(string? search)
+    public async Task<PagedResult<BookModel>> SearchAsync(BookSearch search, bool isAdmin)
     {
-        var query = db.Books.AsNoTracking();
+        var query = WithGenres().AsNoTracking();
 
-        if (!string.IsNullOrWhiteSpace(search))
+        if (!(isAdmin && search.IncludeArchived))
+            query = query.Where(b => !b.IsArchived);
+
+        if (!string.IsNullOrWhiteSpace(search.Search))
         {
-            var text = search.Trim().ToLower();
-            query = query.Where(b => b.Title.ToLower().Contains(text) || b.Author.ToLower().Contains(text));
+            var text = search.Search.Trim().ToLower();
+            query = query.Where(b => b.Title.ToLower().Contains(text) ||
+                                     b.Author.ToLower().Contains(text) ||
+                                     b.BookGenres.Any(bg => bg.Genre.Name.ToLower().Contains(text)));
         }
 
-        var books = await query.OrderBy(b => b.Title).ToListAsync();
-        return books.Select(ToModel).ToList();
+        if (!string.IsNullOrWhiteSpace(search.Genre))
+        {
+            var slug = search.Genre.Trim().ToLowerInvariant();
+            query = query.Where(b => b.BookGenres.Any(bg => bg.Genre.Slug == slug));
+        }
+
+        // Ties are broken by Id so pages never repeat or skip a book
+        query = search.Sort switch
+        {
+            BookSearch.SortAuthor => query.OrderBy(b => b.Author).ThenBy(b => b.Id),
+            BookSearch.SortPrice => query.OrderBy(b => b.Price).ThenBy(b => b.Id),
+            BookSearch.SortPriceDesc => query.OrderByDescending(b => b.Price).ThenBy(b => b.Id),
+            BookSearch.SortNewest => query.OrderByDescending(b => b.CreatedAt).ThenByDescending(b => b.Id),
+            _ => query.OrderBy(b => b.Title).ThenBy(b => b.Id)
+        };
+
+        var total = await query.CountAsync();
+        var books = await query
+            .Skip((search.Page - 1) * search.PageSize)
+            .Take(search.PageSize)
+            .ToListAsync();
+
+        return new PagedResult<BookModel>(books.Select(ToModel).ToList(), search.Page, search.PageSize, total);
     }
 
-    public async Task<BookModel> GetAsync(int id) => ToModel(await FindAsync(id));
+    public async Task<BookModel> GetAsync(int id, bool isAdmin)
+    {
+        var book = await FindAsync(id);
+
+        if (book.IsArchived && !isAdmin)
+            throw new NotFoundException("Book not found");
+
+        return ToModel(book);
+    }
 
     public async Task<BookModel> CreateAsync(BookInput input)
     {
@@ -49,6 +84,47 @@ public class BookService(BookshopDbContext db) : IBookService
     }
 
     public Task<BookModel> RestockAsync(int id, int quantity) => ChangeStockAsync(id, quantity);
+
+    public async Task<BookModel> ArchiveAsync(int adminId, int bookId)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            // Start clean each attempt so the book and its requests are read fresh
+            db.ChangeTracker.Clear();
+
+            var book = await FindAsync(bookId);
+            book.IsArchived = true;
+
+            var now = time.GetUtcNow().UtcDateTime;
+            var pending = await db.Requests
+                .Where(r => r.BookId == bookId && r.Status == RequestStatus.Pending)
+                .ToListAsync();
+            foreach (var request in pending)
+            {
+                request.Status = RequestStatus.Rejected;
+                request.DecidedAt = now;
+                request.DecidedByUserId = adminId;
+            }
+
+            try
+            {
+                await db.SaveChangesAsync();
+                return ToModel(book);
+            }
+            catch (DbUpdateConcurrencyException) when (attempt < MaxStockAttempts)
+            {
+                // A request was decided or the stock changed meanwhile; try again with fresh values
+            }
+        }
+    }
+
+    public async Task<BookModel> UnarchiveAsync(int bookId)
+    {
+        var book = await FindAsync(bookId);
+        book.IsArchived = false;
+        await db.SaveChangesAsync();
+        return ToModel(book);
+    }
 
     public async Task<BookModel> ChangeStockAsync(int bookId, int delta, Func<Task>? recheck = null)
     {
@@ -82,7 +158,9 @@ public class BookService(BookshopDbContext db) : IBookService
     }
 
     private async Task<Book> FindAsync(int id) =>
-        await db.Books.FindAsync(id) ?? throw new NotFoundException("Book not found");
+        await WithGenres().SingleOrDefaultAsync(b => b.Id == id) ?? throw new NotFoundException("Book not found");
+
+    private IQueryable<Book> WithGenres() => db.Books.Include(b => b.BookGenres).ThenInclude(bg => bg.Genre);
 
     private async Task ApplyAsync(Book book, BookInput input)
     {
@@ -97,8 +175,34 @@ public class BookService(BookshopDbContext db) : IBookService
         book.Description = input.Description;
         book.CoverUrl = input.CoverUrl;
         book.Price = input.Price;
+
+        await SetGenresAsync(book, input.GenreIds ?? []);
+    }
+
+    // Changes only the links that differ, so re-sending the same genres doesn't re-insert existing keys
+    private async Task SetGenresAsync(Book book, int[] genreIds)
+    {
+        var ids = genreIds.Distinct().ToList();
+
+        if (ids.Count > MaxGenresPerBook)
+            throw new BadRequestException($"A book can have at most {MaxGenresPerBook} genres");
+
+        // Loaded as tracked entities so the new links get their Genre filled in for the response
+        var genres = await db.Genres.Where(g => ids.Contains(g.Id)).ToListAsync();
+        if (genres.Count != ids.Count)
+            throw new BadRequestException("Unknown genre: " + string.Join(", ", ids.Except(genres.Select(g => g.Id))));
+
+        foreach (var link in book.BookGenres.Where(bg => !ids.Contains(bg.GenreId)).ToList())
+            book.BookGenres.Remove(link);
+
+        foreach (var genre in genres.Where(g => book.BookGenres.All(bg => bg.GenreId != g.Id)))
+            book.BookGenres.Add(new BookGenre { Book = book, Genre = genre });
     }
 
     private static BookModel ToModel(Book book) =>
-        new(book.Id, book.Title, book.Author, book.Isbn, book.Description, book.CoverUrl, book.Price, book.Stock);
+        new(book.Id, book.Title, book.Author, book.Isbn, book.Description, book.CoverUrl, book.Price, book.Stock, book.IsArchived,
+            book.BookGenres
+                .Select(bg => new BookGenreModel(bg.Genre.Id, bg.Genre.Name, bg.Genre.Slug))
+                .OrderBy(g => g.Name)
+                .ToList());
 }

@@ -11,12 +11,18 @@ namespace Bookshop_App_BE.Controllers;
 [Authorize]
 public class LoansController(ILoanService loanService) : ControllerBase
 {
+    // ?status=active|returned; omitted = all
     [HttpGet("mine")]
-    public Task<IReadOnlyList<LoanModel>> Mine() => loanService.GetForUserAsync(User.GetUserId());
+    public Task<IReadOnlyList<LoanModel>> Mine([FromQuery] LoanStatusFilter? status) =>
+        loanService.GetForUserAsync(User.GetUserId(), status);
 
     // Customers return their own books
     [HttpPost("{id:int}/return")]
     public Task<LoanModel> Return(int id) => loanService.ReturnAsync(User.GetUserId(), id);
+
+    // One extra 14 days per loan, while not overdue
+    [HttpPost("{id:int}/extend")]
+    public Task<LoanModel> Extend(int id) => loanService.ExtendAsync(User.GetUserId(), id);
 
     // All active loans, or only the overdue ones with ?overdue=true
     [Authorize(Roles = "Admin")]

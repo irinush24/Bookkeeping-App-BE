@@ -10,4 +10,6 @@ public record BookInput(
     string? Description,
     string? CoverUrl,
     [Range(0, 100000)] decimal Price,
-    [Range(0, 100000)] int Stock);
+    [Range(0, 100000)] int Stock,
+    // Replaces the book's genres; null or empty means none. Duplicates are ignored.
+    [MaxLength(5)] int[]? GenreIds = null);
