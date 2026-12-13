@@ -58,6 +58,7 @@ builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IBookService, BookService>();
 builder.Services.AddScoped<IRequestService, RequestService>();
 builder.Services.AddScoped<ILoanService, LoanService>();
+builder.Services.AddScoped<IGenreService, GenreService>();
 builder.Services.AddSingleton(TimeProvider.System);
 
 builder.Services.AddProblemDetails();

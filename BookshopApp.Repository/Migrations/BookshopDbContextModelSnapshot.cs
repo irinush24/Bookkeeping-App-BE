@@ -45,6 +45,9 @@ namespace BookshopApp.Repository.Migrations
                     b.Property<string>("Description")
                         .HasColumnType("text");
 
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Isbn")
                         .HasColumnType("text");
 
@@ -73,6 +76,61 @@ namespace BookshopApp.Repository.Migrations
                         {
                             t.HasCheckConstraint("CK_Books_Stock_NonNegative", "\"Stock\" >= 0");
                         });
+                });
+
+            modelBuilder.Entity("BookshopApp.Repository.Entities.BookGenre", b =>
+                {
+                    b.Property<int>("BookId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("GenreId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("BookId", "GenreId");
+
+                    b.HasIndex("GenreId");
+
+                    b.ToTable("BookGenres");
+                });
+
+            modelBuilder.Entity("BookshopApp.Repository.Entities.Genre", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("now()");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Slug")
+                        .IsUnique();
+
+                    b.ToTable("Genres");
                 });
 
             modelBuilder.Entity("BookshopApp.Repository.Entities.Loan", b =>
@@ -203,6 +261,25 @@ namespace BookshopApp.Repository.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("BookshopApp.Repository.Entities.BookGenre", b =>
+                {
+                    b.HasOne("BookshopApp.Repository.Entities.Book", "Book")
+                        .WithMany("BookGenres")
+                        .HasForeignKey("BookId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BookshopApp.Repository.Entities.Genre", "Genre")
+                        .WithMany("BookGenres")
+                        .HasForeignKey("GenreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Book");
+
+                    b.Navigation("Genre");
+                });
+
             modelBuilder.Entity("BookshopApp.Repository.Entities.Loan", b =>
                 {
                     b.HasOne("BookshopApp.Repository.Entities.Request", "Request")
@@ -242,7 +319,14 @@ namespace BookshopApp.Repository.Migrations
 
             modelBuilder.Entity("BookshopApp.Repository.Entities.Book", b =>
                 {
+                    b.Navigation("BookGenres");
+
                     b.Navigation("Requests");
+                });
+
+            modelBuilder.Entity("BookshopApp.Repository.Entities.Genre", b =>
+                {
+                    b.Navigation("BookGenres");
                 });
 
             modelBuilder.Entity("BookshopApp.Repository.Entities.Request", b =>

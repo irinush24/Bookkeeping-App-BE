@@ -14,6 +14,9 @@ public class RequestService(BookshopDbContext db, TimeProvider time, IBookServic
         var book = await db.Books.AsNoTracking().SingleOrDefaultAsync(b => b.Id == bookId)
             ?? throw new NotFoundException("Book not found");
 
+        if (book.IsArchived)
+            throw new ConflictException("This book is no longer available");
+
         if (book.Stock == 0)
             throw new ConflictException("Out of stock");
 
@@ -89,6 +92,9 @@ public class RequestService(BookshopDbContext db, TimeProvider time, IBookServic
             await bookService.ChangeStockAsync(request.BookId, -1, recheck: async () =>
             {
                 await EnsureStillPendingAsync(requestId);
+                // request.Book was just reloaded by ChangeStockAsync, so this sees an archive made meanwhile
+                if (request.Book.IsArchived)
+                    throw new ConflictException("This book is no longer available");
                 if (request.Type == RequestType.Buy)
                     request.PurchasePrice = request.Book.Price;
             });

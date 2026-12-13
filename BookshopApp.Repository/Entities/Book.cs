@@ -11,10 +11,15 @@ public class Book
     public decimal Price { get; set; }
     public int Stock { get; set; }
 
+    // Retired from the catalog: hidden from customers and can't be requested; history stays intact.
+    public bool IsArchived { get; set; }
+
     // Maps to Postgres' xmin system column; guards Stock against concurrent updates.
     public uint Version { get; set; }
 
     public DateTime CreatedAt { get; set; }
 
     public ICollection<Request> Requests { get; set; } = new List<Request>();
+
+    public ICollection<BookGenre> BookGenres { get; set; } = new List<BookGenre>();
 }

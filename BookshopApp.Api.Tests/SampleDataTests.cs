@@ -32,6 +32,42 @@ public class SampleDataTests
     }
 
     [Fact]
+    public async Task Sample_books_come_with_genres()
+    {
+        await SampleData.SeedBooksAsync(_db, Now);
+
+        Assert.Equal(6, await _db.Genres.CountAsync());
+        Assert.True(await _db.Books.AllAsync(b => b.BookGenres.Any()));
+        Assert.True(await _db.Genres.AllAsync(g => g.BookGenres.Any()));
+    }
+
+    [Fact]
+    public async Task Sample_books_seeded_before_genres_existed_get_genres()
+    {
+        await SampleData.SeedBooksAsync(_db, Now);
+        _db.BookGenres.RemoveRange(_db.BookGenres);
+        _db.Genres.RemoveRange(_db.Genres);
+        await _db.SaveChangesAsync();
+
+        var added = await SampleData.SeedBooksAsync(_db, Now);
+
+        Assert.Equal(0, added);
+        Assert.Equal(6, await _db.Genres.CountAsync());
+        Assert.True(await _db.Books.AllAsync(b => b.BookGenres.Any()));
+    }
+
+    [Fact]
+    public async Task Existing_genres_are_left_alone()
+    {
+        _db.Genres.Add(new Genre { Name = "Mine", Slug = "mine" });
+        await _db.SaveChangesAsync();
+
+        await SampleData.SeedBooksAsync(_db, Now);
+
+        Assert.Equal("Mine", (await _db.Genres.SingleAsync()).Name);
+    }
+
+    [Fact]
     public async Task Existing_books_mean_nothing_is_added()
     {
         _db.Books.Add(new Book { Title = "Mine", Author = "Me", Price = 1, Stock = 1 });
