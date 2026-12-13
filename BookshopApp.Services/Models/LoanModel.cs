@@ -1,6 +1,6 @@
 namespace BookshopApp.Services.Models;
 
-// IsOverdue: not returned yet and past DueAt.
+// IsOverdue: not returned yet and past DueAt. CanExtend: not returned, not overdue, not extended before.
 public record LoanModel(
     int Id,
     int RequestId,
@@ -11,4 +11,6 @@ public record LoanModel(
     DateTime BorrowedAt,
     DateTime DueAt,
     DateTime? ReturnedAt,
-    bool IsOverdue);
+    bool IsOverdue,
+    DateTime? ExtendedAt,
+    bool CanExtend);

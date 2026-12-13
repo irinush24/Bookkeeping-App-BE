@@ -12,5 +12,7 @@ public class LoanConfiguration : IEntityTypeConfiguration<Loan>
             .WithOne(r => r.Loan)
             .HasForeignKey<Loan>(l => l.RequestId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        builder.Property(l => l.Version).IsRowVersion();
     }
 }

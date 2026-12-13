@@ -80,7 +80,9 @@ app.UseExceptionHandler();
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
-    app.UseSwaggerUI();
+    // Swagger sends the X-Requested-With header like the React app does, so POST/PUT/DELETE pass the check
+    app.UseSwaggerUI(options => options.UseRequestInterceptor(
+        "(request) => { request.headers['X-Requested-With'] = 'XMLHttpRequest'; return request; }"));
 }
 
 app.UseCors("AllowReactApp");
