@@ -16,6 +16,20 @@
   <component name="ChangeListManager">
     <list default="true" id="b9a4886a-7e54-4d37-9f47-a3dc56974d00" name="Changes" comment="">
       <change beforePath="$PROJECT_DIR$/.idea/.idea.Bookshop App BE/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/.idea.Bookshop App BE/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/BookshopApp.Api.Tests/ApiFactory.cs" beforeDir="false" afterPath="$PROJECT_DIR$/BookshopApp.Api.Tests/ApiFactory.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/BookshopApp.Api.Tests/RequestServiceTests.cs" beforeDir="false" afterPath="$PROJECT_DIR$/BookshopApp.Api.Tests/RequestServiceTests.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/BookshopApp.Api.Tests/UserServiceTests.cs" beforeDir="false" afterPath="$PROJECT_DIR$/BookshopApp.Api.Tests/UserServiceTests.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/BookshopApp.Api/Program.cs" beforeDir="false" afterPath="$PROJECT_DIR$/BookshopApp.Api/Program.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/BookshopApp.Api/appsettings.json" beforeDir="false" afterPath="$PROJECT_DIR$/BookshopApp.Api/appsettings.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/BookshopApp.Repository/Entities/Loan.cs" beforeDir="false" afterPath="$PROJECT_DIR$/BookshopApp.Repository/Entities/Loan.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/BookshopApp.Repository/Migrations/BookshopDbContextModelSnapshot.cs" beforeDir="false" afterPath="$PROJECT_DIR$/BookshopApp.Repository/Migrations/BookshopDbContextModelSnapshot.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/BookshopApp.Services/BookService.cs" beforeDir="false" afterPath="$PROJECT_DIR$/BookshopApp.Services/BookService.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/BookshopApp.Services/BookshopApp.Services.csproj" beforeDir="false" afterPath="$PROJECT_DIR$/BookshopApp.Services/BookshopApp.Services.csproj" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/BookshopApp.Services/LoanService.cs" beforeDir="false" afterPath="$PROJECT_DIR$/BookshopApp.Services/LoanService.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/BookshopApp.Services/RefundService.cs" beforeDir="false" afterPath="$PROJECT_DIR$/BookshopApp.Services/RefundService.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/BookshopApp.Services/RequestService.cs" beforeDir="false" afterPath="$PROJECT_DIR$/BookshopApp.Services/RequestService.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/BookshopApp.Services/UserService.cs" beforeDir="false" afterPath="$PROJECT_DIR$/BookshopApp.Services/UserService.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/docs/superpowers/specs/2026-12-13-backend-roadmap.md" beforeDir="false" afterPath="$PROJECT_DIR$/docs/superpowers/specs/2026-12-13-backend-roadmap.md" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />

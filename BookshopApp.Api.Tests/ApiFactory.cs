@@ -1,7 +1,9 @@
 using System.Net.Http.Json;
 using BookshopApp.Repository;
 using BookshopApp.Repository.Entities;
+using BookshopApp.Services.Email;
 using BookshopApp.Services.Interfaces;
+using Bookshop_App_BE.Email;
 using BookshopApp.Services.Models;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -11,6 +13,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Time.Testing;
 
 namespace BookshopApp.Api.Tests;
@@ -44,7 +47,27 @@ public class ApiFactory : WebApplicationFactory<Program>
 
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(Time);
+
+            // Emails are recorded, not sent; tests run the reminder check themselves with the fake clock
+            services.RemoveAll<IEmailOutbox>();
+            services.AddSingleton<IEmailOutbox>(Emails);
+            RemoveHostedService<EmailDeliveryWorker>(services);
+            RemoveHostedService<LoanReminderWorker>(services);
         });
+    }
+
+    private static void RemoveHostedService<T>(IServiceCollection services) where T : IHostedService
+    {
+        foreach (var descriptor in services.Where(d => d.ServiceType == typeof(IHostedService) && d.ImplementationType == typeof(T)).ToList())
+            services.Remove(descriptor);
+    }
+
+    public FakeEmailOutbox Emails { get; } = new();
+
+    public async Task<int> RunLoanRemindersAsync()
+    {
+        using var scope = Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<ILoanReminderService>().SendRemindersAsync();
     }
 
     // Tests move the clock with Time.Advance(...)

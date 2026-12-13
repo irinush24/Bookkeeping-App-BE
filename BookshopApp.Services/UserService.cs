@@ -1,5 +1,6 @@
 using BookshopApp.Repository;
 using BookshopApp.Repository.Entities;
+using BookshopApp.Services.Email;
 using BookshopApp.Services.Exceptions;
 using BookshopApp.Services.Interfaces;
 using BookshopApp.Services.Models;
@@ -7,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BookshopApp.Services;
 
-public class UserService(BookshopDbContext db, AdminOptions admin) : IUserService
+public class UserService(BookshopDbContext db, AdminOptions admin, INotifications notifications) : IUserService
 {
     public async Task<UserModel> SignInWithGoogleAsync(GoogleValidationResult google)
     {
@@ -24,10 +25,14 @@ public class UserService(BookshopDbContext db, AdminOptions admin) : IUserServic
         user.PictureUrl = google.Picture;
 
         // Config only promotes; demoting is done through the role endpoint.
-        if (admin.IsAdminEmail(user.Email))
+        var promoted = admin.IsAdminEmail(user.Email) && user.Role != UserRole.Admin;
+        if (promoted)
             user.Role = UserRole.Admin;
 
         await db.SaveChangesAsync();
+
+        if (promoted)
+            notifications.PromotedToAdmin(user);
 
         return ToModel(user);
     }

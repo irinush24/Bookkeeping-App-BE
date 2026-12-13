@@ -1,5 +1,6 @@
 using BookshopApp.Repository;
 using BookshopApp.Repository.Entities;
+using BookshopApp.Services.Email;
 using BookshopApp.Services.Exceptions;
 using BookshopApp.Services.Interfaces;
 using BookshopApp.Services.Models;
@@ -7,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BookshopApp.Services;
 
-public class BookService(BookshopDbContext db, TimeProvider time) : IBookService
+public class BookService(BookshopDbContext db, TimeProvider time, INotifications notifications) : IBookService
 {
     private const int MaxStockAttempts = 3;
     private const int MaxGenresPerBook = 5;
@@ -97,6 +98,7 @@ public class BookService(BookshopDbContext db, TimeProvider time) : IBookService
 
             var now = time.GetUtcNow().UtcDateTime;
             var pending = await db.Requests
+                .Include(r => r.User)
                 .Where(r => r.BookId == bookId && r.Status == RequestStatus.Pending)
                 .ToListAsync();
             foreach (var request in pending)
@@ -109,6 +111,8 @@ public class BookService(BookshopDbContext db, TimeProvider time) : IBookService
             try
             {
                 await db.SaveChangesAsync();
+                foreach (var request in pending)
+                    notifications.RequestRejected(request, bookArchived: true);
                 return ToModel(book);
             }
             catch (DbUpdateConcurrencyException) when (attempt < MaxStockAttempts)

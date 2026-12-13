@@ -1,9 +1,11 @@
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Bookshop_App_BE.Auth;
+using Bookshop_App_BE.Email;
 using Bookshop_App_BE.ErrorHandling;
 using BookshopApp.Repository;
 using BookshopApp.Services;
+using BookshopApp.Services.Email;
 using BookshopApp.Services.Interfaces;
 using BookshopApp.Services.Models;
 
@@ -62,6 +64,20 @@ builder.Services.AddScoped<IGenreService, GenreService>();
 builder.Services.AddScoped<IRefundService, RefundService>();
 builder.Services.AddScoped<IStatsService, StatsService>();
 builder.Services.AddSingleton(TimeProvider.System);
+
+// Emails are queued by the services and sent in the background; without Email:Smtp:Host they only go to the log.
+var emailOptions = builder.Configuration.GetSection("Email").Get<EmailOptions>() ?? new EmailOptions();
+builder.Services.AddSingleton(emailOptions);
+builder.Services.AddSingleton<ChannelEmailOutbox>();
+builder.Services.AddSingleton<IEmailOutbox>(sp => sp.GetRequiredService<ChannelEmailOutbox>());
+if (emailOptions.SendsRealEmail)
+    builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
+else
+    builder.Services.AddSingleton<IEmailSender, LogEmailSender>();
+builder.Services.AddScoped<INotifications, Notifications>();
+builder.Services.AddScoped<ILoanReminderService, LoanReminderService>();
+builder.Services.AddHostedService<EmailDeliveryWorker>();
+builder.Services.AddHostedService<LoanReminderWorker>();
 
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ServiceExceptionHandler>();

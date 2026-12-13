@@ -1,6 +1,7 @@
 using BookshopApp.Repository;
 using BookshopApp.Repository.Entities;
 using BookshopApp.Services;
+using BookshopApp.Services.Email;
 using BookshopApp.Services.Interfaces;
 using BookshopApp.Services.Models;
 using Microsoft.EntityFrameworkCore;
@@ -21,7 +22,8 @@ public class RequestServiceTests
         var request = new Request { User = customer, Book = book, Type = RequestType.Buy, Status = RequestStatus.Pending };
         db.Requests.Add(request);
         await db.SaveChangesAsync();
-        var service = new RequestService(db, new FakeTimeProvider(), new PriceChangedDuringReload(db, newPrice: 30m));
+        var service = new RequestService(db, new FakeTimeProvider(), new PriceChangedDuringReload(db, newPrice: 30m),
+            new Notifications(new FakeEmailOutbox(), new EmailOptions()));
 
         var approved = await service.ApproveAsync(adminId: customer.Id, request.Id);
 

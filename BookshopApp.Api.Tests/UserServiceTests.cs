@@ -1,5 +1,6 @@
 using BookshopApp.Repository;
 using BookshopApp.Services;
+using BookshopApp.Services.Email;
 using BookshopApp.Services.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,9 +12,11 @@ public class UserServiceTests
         .UseInMemoryDatabase(Guid.NewGuid().ToString())
         .Options);
 
-    private UserService Service => new(_db, new AdminOptions());
+    private static Notifications Notify => new(new FakeEmailOutbox(), new EmailOptions());
 
-    private UserService WithAdmins(params string[] emails) => new(_db, new AdminOptions { Emails = emails });
+    private UserService Service => new(_db, new AdminOptions(), Notify);
+
+    private UserService WithAdmins(params string[] emails) => new(_db, new AdminOptions { Emails = emails }, Notify);
 
     private static GoogleValidationResult Google(string googleId = "g-1", string email = "ana@example.com",
         string name = "Ana", string? picture = "https://pic/1") => new()

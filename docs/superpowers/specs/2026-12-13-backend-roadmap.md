@@ -24,4 +24,4 @@ books, CORS origins from config. See `2026-12-13-phase1-admin-seed-cors-design.m
 ## Phase 4 — later
 - Admin dashboard stats (wanted).
 - Dockerfile, CI/CD — done later.
-- Email notifications — maybe.
+- Email notifications — done, see `2026-12-13-email-notifications-design.md`.

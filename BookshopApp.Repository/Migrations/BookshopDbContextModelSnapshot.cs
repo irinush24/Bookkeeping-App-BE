@@ -147,7 +147,13 @@ namespace BookshopApp.Repository.Migrations
                     b.Property<DateTime>("DueAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("DueReminderSentAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime?>("ExtendedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("OverdueNoticeSentAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("RequestId")
