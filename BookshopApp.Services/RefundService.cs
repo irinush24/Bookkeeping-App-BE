@@ -1,5 +1,6 @@
 using BookshopApp.Repository;
 using BookshopApp.Repository.Entities;
+using BookshopApp.Services.Email;
 using BookshopApp.Services.Exceptions;
 using BookshopApp.Services.Interfaces;
 using BookshopApp.Services.Models;
@@ -7,7 +8,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BookshopApp.Services;
 
-public class RefundService(BookshopDbContext db, TimeProvider time, IBookService bookService) : IRefundService
+public class RefundService(BookshopDbContext db, TimeProvider time, IBookService bookService, INotifications notifications)
+    : IRefundService
 {
     private const string AlreadyDecided = "This refund has already been decided";
 
@@ -102,6 +104,7 @@ public class RefundService(BookshopDbContext db, TimeProvider time, IBookService
                 throw new ConflictException(AlreadyDecided);
         });
 
+        notifications.RefundDecided(refund);
         return ToModel(refund);
     }
 
@@ -112,6 +115,7 @@ public class RefundService(BookshopDbContext db, TimeProvider time, IBookService
 
         Decide(refund, RequestStatus.Rejected, adminId);
         await SaveDecisionAsync();
+        notifications.RefundDecided(refund);
 
         return ToModel(refund);
     }

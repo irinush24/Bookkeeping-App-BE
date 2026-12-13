@@ -62,6 +62,8 @@ public class LoanService(BookshopDbContext db, TimeProvider time, IBookService b
 
         loan.DueAt = loan.DueAt.AddDays(Loan.ExtensionDays);
         loan.ExtendedAt = now;
+        // The new due date gets its own reminder
+        loan.DueReminderSentAt = null;
 
         try
         {

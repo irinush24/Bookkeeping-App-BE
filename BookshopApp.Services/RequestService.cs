@@ -1,5 +1,6 @@
 using BookshopApp.Repository;
 using BookshopApp.Repository.Entities;
+using BookshopApp.Services.Email;
 using BookshopApp.Services.Exceptions;
 using BookshopApp.Services.Interfaces;
 using BookshopApp.Services.Models;
@@ -7,7 +8,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BookshopApp.Services;
 
-public class RequestService(BookshopDbContext db, TimeProvider time, IBookService bookService) : IRequestService
+public class RequestService(BookshopDbContext db, TimeProvider time, IBookService bookService, INotifications notifications)
+    : IRequestService
 {
     public async Task<RequestModel> CreateAsync(int userId, int bookId, RequestType type, int quantity = 1)
     {
@@ -125,6 +127,7 @@ public class RequestService(BookshopDbContext db, TimeProvider time, IBookServic
             throw;
         }
 
+        notifications.RequestApproved(request);
         return ToModel(request);
     }
 
@@ -134,6 +137,7 @@ public class RequestService(BookshopDbContext db, TimeProvider time, IBookServic
 
         Decide(request, RequestStatus.Rejected, adminId, time.GetUtcNow().UtcDateTime);
         await SaveDecisionAsync();
+        notifications.RequestRejected(request, bookArchived: false);
 
         return ToModel(request);
     }

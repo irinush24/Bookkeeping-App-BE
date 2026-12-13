@@ -6,6 +6,8 @@ public class Loan
     public const int ExtensionDays = 14;
     // Active loans plus pending Borrow requests one user may have at once.
     public const int MaxActiveLoans = 3;
+    // The "due soon" email goes out this many days before DueAt.
+    public const int ReminderDaysBefore = 2;
 
     public int Id { get; set; }
 
@@ -20,6 +22,12 @@ public class Loan
 
     // Set when the customer used their one extension.
     public DateTime? ExtendedAt { get; set; }
+
+    // When the "due soon" email was queued for the current DueAt; cleared by an extension.
+    public DateTime? DueReminderSentAt { get; set; }
+
+    // When the "overdue" email was queued; sent once per loan.
+    public DateTime? OverdueNoticeSentAt { get; set; }
 
     // Maps to Postgres' xmin system column; stops an extension and a return (or two extensions) colliding.
     public uint Version { get; set; }
