@@ -9,8 +9,11 @@ namespace BookshopApp.Services;
 
 public class RequestService(BookshopDbContext db, TimeProvider time, IBookService bookService) : IRequestService
 {
-    public async Task<RequestModel> CreateAsync(int userId, int bookId, RequestType type)
+    public async Task<RequestModel> CreateAsync(int userId, int bookId, RequestType type, int quantity = 1)
     {
+        if (type == RequestType.Borrow && quantity != 1)
+            throw new BadRequestException("A loan is always for one copy");
+
         var book = await db.Books.AsNoTracking().SingleOrDefaultAsync(b => b.Id == bookId)
             ?? throw new NotFoundException("Book not found");
 
@@ -19,6 +22,9 @@ public class RequestService(BookshopDbContext db, TimeProvider time, IBookServic
 
         if (book.Stock == 0)
             throw new ConflictException("Out of stock");
+
+        if (book.Stock < quantity)
+            throw new ConflictException($"Only {book.Stock} copies left");
 
         if (await db.Requests.AnyAsync(r => r.UserId == userId && r.BookId == bookId && r.Status == RequestStatus.Pending))
             throw new ConflictException("You already have a pending request for this book");
@@ -34,6 +40,7 @@ public class RequestService(BookshopDbContext db, TimeProvider time, IBookServic
             UserId = userId,
             BookId = bookId,
             Type = type,
+            Quantity = quantity,
             Status = RequestStatus.Pending,
             RequestedAt = time.GetUtcNow().UtcDateTime
         };
@@ -98,7 +105,7 @@ public class RequestService(BookshopDbContext db, TimeProvider time, IBookServic
         // it stops a second admin approving the same request on a retry, and takes the price as it is now
         try
         {
-            await bookService.ChangeStockAsync(request.BookId, -1, recheck: async () =>
+            await bookService.ChangeStockAsync(request.BookId, -request.Quantity, recheck: async () =>
             {
                 await EnsureStillPendingAsync(requestId);
                 if (request.Type == RequestType.Borrow)
@@ -193,7 +200,7 @@ public class RequestService(BookshopDbContext db, TimeProvider time, IBookServic
     }
 
     private IQueryable<Request> WithDetails() =>
-        db.Requests.Include(r => r.Book).Include(r => r.User).Include(r => r.Loan);
+        db.Requests.Include(r => r.Book).Include(r => r.User).Include(r => r.Loan).Include(r => r.Refunds);
 
     private async Task<Request> LoadAsync(int requestId) =>
         await WithDetails().SingleOrDefaultAsync(r => r.Id == requestId)
@@ -201,5 +208,8 @@ public class RequestService(BookshopDbContext db, TimeProvider time, IBookServic
 
     private static RequestModel ToModel(Request r) =>
         new(r.Id, r.BookId, r.Book.Title, r.UserId, r.User.Name, r.Type.ToString(), r.Status.ToString(),
-            r.RequestedAt, r.DecidedAt, r.PurchasePrice, r.Loan?.Id);
+            r.RequestedAt, r.DecidedAt, r.PurchasePrice, r.Loan?.Id,
+            r.Quantity,
+            r.PurchasePrice * r.Quantity,
+            r.Refunds.FirstOrDefault(f => f.Status == RequestStatus.Approved)?.DecidedAt);
 }

@@ -23,6 +23,10 @@ public class RequestConfiguration : IEntityTypeConfiguration<Request>
             .HasForeignKey(r => r.BookId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.ToTable(t => t.HasCheckConstraint("CK_Requests_Quantity_Positive", "\"Quantity\" >= 1"));
+        // Existing requests were all for one copy
+        builder.Property(r => r.Quantity).HasDefaultValue(1);
+
         builder.Property(r => r.Status).HasDefaultValue(RequestStatus.Pending);
         builder.Property(r => r.RequestedAt).HasDefaultValueSql("now()");
         builder.Property(r => r.PurchasePrice).HasColumnType("numeric(10,2)");

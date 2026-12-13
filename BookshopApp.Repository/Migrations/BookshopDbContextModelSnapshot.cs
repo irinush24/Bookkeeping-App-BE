@@ -170,6 +170,58 @@ namespace BookshopApp.Repository.Migrations
                     b.ToTable("Loans");
                 });
 
+            modelBuilder.Entity("BookshopApp.Repository.Entities.Refund", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal?>("Amount")
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<DateTime?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("DecidedByUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PurchaseId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime>("RequestedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("Pending");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DecidedByUserId");
+
+                    b.HasIndex("PurchaseId")
+                        .IsUnique()
+                        .HasFilter("\"Status\" IN ('Pending', 'Approved')");
+
+                    b.ToTable("Refunds");
+                });
+
             modelBuilder.Entity("BookshopApp.Repository.Entities.Request", b =>
                 {
                     b.Property<int>("Id")
@@ -189,6 +241,11 @@ namespace BookshopApp.Repository.Migrations
 
                     b.Property<decimal?>("PurchasePrice")
                         .HasColumnType("numeric(10,2)");
+
+                    b.Property<int>("Quantity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
 
                     b.Property<DateTime>("RequestedAt")
                         .ValueGeneratedOnAdd()
@@ -222,7 +279,10 @@ namespace BookshopApp.Repository.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("Requests");
+                    b.ToTable("Requests", t =>
+                        {
+                            t.HasCheckConstraint("CK_Requests_Quantity_Positive", "\"Quantity\" >= 1");
+                        });
                 });
 
             modelBuilder.Entity("BookshopApp.Repository.Entities.User", b =>
@@ -300,6 +360,24 @@ namespace BookshopApp.Repository.Migrations
                     b.Navigation("Request");
                 });
 
+            modelBuilder.Entity("BookshopApp.Repository.Entities.Refund", b =>
+                {
+                    b.HasOne("BookshopApp.Repository.Entities.User", "DecidedBy")
+                        .WithMany()
+                        .HasForeignKey("DecidedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("BookshopApp.Repository.Entities.Request", "Purchase")
+                        .WithMany("Refunds")
+                        .HasForeignKey("PurchaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("DecidedBy");
+
+                    b.Navigation("Purchase");
+                });
+
             modelBuilder.Entity("BookshopApp.Repository.Entities.Request", b =>
                 {
                     b.HasOne("BookshopApp.Repository.Entities.Book", "Book")
@@ -341,6 +419,8 @@ namespace BookshopApp.Repository.Migrations
             modelBuilder.Entity("BookshopApp.Repository.Entities.Request", b =>
                 {
                     b.Navigation("Loan");
+
+                    b.Navigation("Refunds");
                 });
 
             modelBuilder.Entity("BookshopApp.Repository.Entities.User", b =>

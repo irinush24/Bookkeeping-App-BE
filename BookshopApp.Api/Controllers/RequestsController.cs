@@ -17,7 +17,7 @@ public class RequestsController(IRequestService requestService) : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateRequestRequest body)
     {
-        var request = await requestService.CreateAsync(User.GetUserId(), body.BookId!.Value, body.Type!.Value);
+        var request = await requestService.CreateAsync(User.GetUserId(), body.BookId!.Value, body.Type!.Value, body.Quantity ?? 1);
         return StatusCode(StatusCodes.Status201Created, request);
     }
 

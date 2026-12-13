@@ -11,6 +11,7 @@ public class BookshopDbContext(DbContextOptions<BookshopDbContext> options) : Db
     public DbSet<Loan> Loans => Set<Loan>();
     public DbSet<Genre> Genres => Set<Genre>();
     public DbSet<BookGenre> BookGenres => Set<BookGenre>();
+    public DbSet<Refund> Refunds => Set<Refund>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

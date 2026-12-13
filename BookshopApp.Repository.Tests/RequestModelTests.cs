@@ -52,4 +52,13 @@ public class RequestModelTests
         Assert.NotEmpty(foreignKeys);
         Assert.All(foreignKeys, fk => Assert.Equal(DeleteBehavior.Restrict, fk.DeleteBehavior));
     }
+
+    [Fact]
+    public void Request_Quantity_defaults_to_1_and_must_be_positive()
+    {
+        Assert.Equal(1, _request.FindProperty(nameof(Request.Quantity))!.GetDefaultValue());
+        var check = Assert.Single(_request.GetCheckConstraints());
+        Assert.Equal("CK_Requests_Quantity_Positive", check.Name);
+        Assert.Equal("\"Quantity\" >= 1", check.Sql);
+    }
 }
