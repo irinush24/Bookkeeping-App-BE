@@ -15,6 +15,8 @@ public interface IBookService
     // Hides the book from customers and rejects its pending requests (decided by adminId). Idempotent.
     Task<BookModel> ArchiveAsync(int adminId, int bookId);
     Task<BookModel> UnarchiveAsync(int bookId);
+    // Only for books never requested (any status); others are ConflictException: archive them instead.
+    Task DeleteAsync(int bookId);
     // Adds delta to the stock and saves, together with any other tracked changes;
     // throws ConflictException when stock would go below 0.
     // recheck runs before every save attempt so callers can re-verify their own rules after a concurrency retry.

@@ -41,6 +41,15 @@ public class BooksController(IBookService bookService) : ControllerBase
     [HttpPost("{id:int}/unarchive")]
     public Task<BookModel> Unarchive(int id) => bookService.UnarchiveAsync(id);
 
+    // Only books nobody ever requested; used books are archived instead
+    [Authorize(Roles = "Admin")]
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> Delete(int id)
+    {
+        await bookService.DeleteAsync(id);
+        return NoContent();
+    }
+
     [Authorize(Roles = "Admin")]
     [HttpPost("{id:int}/restock")]
     public Task<BookModel> Restock(int id, [FromBody] RestockRequest request) =>

@@ -130,6 +130,29 @@ public class BookService(BookshopDbContext db, TimeProvider time, INotifications
         return ToModel(book);
     }
 
+    public async Task DeleteAsync(int bookId)
+    {
+        const string InUse = "This book has orders or loans; archive it instead";
+
+        var book = await FindAsync(bookId);
+        if (await db.Requests.AnyAsync(r => r.BookId == bookId))
+            throw new ConflictException(InUse);
+
+        // Genre links go with the book; the genres themselves stay
+        db.BookGenres.RemoveRange(book.BookGenres);
+        db.Books.Remove(book);
+
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            // A request was made for the book at the same moment and its foreign key blocked the delete
+            throw new ConflictException(InUse);
+        }
+    }
+
     public async Task<BookModel> ChangeStockAsync(int bookId, int delta, Func<Task>? recheck = null)
     {
         for (var attempt = 1; ; attempt++)
