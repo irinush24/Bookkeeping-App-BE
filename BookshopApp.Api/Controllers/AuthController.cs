@@ -34,6 +34,32 @@ public class AuthController(IAuthService authService, IUserService userService) 
         return Ok(user);
     }
 
+    // Exposes the public Desktop OAuth Client ID so the WinForms app doesn't hardcode it
+    [HttpGet("desktop-config")]
+    public IActionResult DesktopConfig()
+    {
+        if (string.IsNullOrWhiteSpace(authService.DesktopClientId))
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                "Desktop Google sign-in is not configured (missing Authentication:Google:DesktopClientId).");
+
+        return Ok(new { clientId = authService.DesktopClientId });
+    }
+
+    // Exchanges a Desktop PKCE authorization code with Google (keeping DesktopClientSecret server-side)
+    [HttpPost("google-desktop")]
+    public async Task<IActionResult> GoogleDesktop([FromBody] GoogleDesktopAuthRequest request)
+    {
+        var result = await authService.ExchangeDesktopCodeAsync(request.Code, request.CodeVerifier, request.RedirectUri);
+
+        if (!result.IsValid)
+            return Unauthorized(result.ErrorMessage);
+
+        var user = await userService.SignInWithGoogleAsync(result);
+        await SignInAsync(user);
+
+        return Ok(user);
+    }
+
     // Lets the React app restore the session after a page refresh
     [Authorize]
     [HttpGet("me")]
