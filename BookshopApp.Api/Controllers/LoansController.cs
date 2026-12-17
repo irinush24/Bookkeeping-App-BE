@@ -16,7 +16,7 @@ public class LoansController(ILoanService loanService) : ControllerBase
     public Task<IReadOnlyList<LoanModel>> Mine([FromQuery] LoanStatusFilter? status) =>
         loanService.GetForUserAsync(User.GetUserId(), status);
 
-    // Customers return their own books
+    // Customers say they returned a book; an admin confirms
     [HttpPost("{id:int}/return")]
     public Task<LoanModel> Return(int id) => loanService.ReturnAsync(User.GetUserId(), id);
 
@@ -24,9 +24,17 @@ public class LoansController(ILoanService loanService) : ControllerBase
     [HttpPost("{id:int}/extend")]
     public Task<LoanModel> Extend(int id) => loanService.ExtendAsync(User.GetUserId(), id);
 
-    // All active loans, or only the overdue ones with ?overdue=true
+    [Authorize(Roles = "Admin")]
+    [HttpPost("{id:int}/accept-return")]
+    public Task<LoanModel> AcceptReturn(int id) => loanService.AcceptReturnAsync(id);
+
+    [Authorize(Roles = "Admin")]
+    [HttpPost("{id:int}/reject-return")]
+    public Task<LoanModel> RejectReturn(int id) => loanService.RejectReturnAsync(id);
+
+    // All active loans; ?overdue=true for late ones, ?returnPending=true for returns awaiting confirmation (oldest first)
     [Authorize(Roles = "Admin")]
     [HttpGet]
-    public Task<IReadOnlyList<LoanModel>> Active([FromQuery] bool overdue = false) =>
-        loanService.GetActiveAsync(overdue);
+    public Task<IReadOnlyList<LoanModel>> Active([FromQuery] bool overdue = false, [FromQuery] bool returnPending = false) =>
+        loanService.GetActiveAsync(overdue, returnPending);
 }

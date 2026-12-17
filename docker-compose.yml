@@ -1,0 +1,45 @@
+# Runs the API and Postgres. Copy .env.example to .env and fill it in first, then: docker compose up --build
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: bookshop
+      POSTGRES_USER: bookshop
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bookshop -d bookshop"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${API_PORT:-8080}:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      ConnectionStrings__BookshopDb: Host=db;Port=5432;Database=bookshop;Username=bookshop;Password=${POSTGRES_PASSWORD};Gss Encryption Mode=Disable
+      Authentication__Google__ClientId: ${GOOGLE_CLIENT_ID:?Set GOOGLE_CLIENT_ID in .env}
+      Admin__Emails__0: ${ADMIN_EMAIL:-}
+      Admin__Emails__1: ${ADMIN_EMAIL_2:-}
+      Cors__AllowedOrigins__0: ${FRONTEND_URL:-http://localhost:5173}
+      Email__AppUrl: ${FRONTEND_URL:-http://localhost:5173}
+      Email__FromAddress: ${EMAIL_FROM:-bookshopapp.noreply@gmail.com}
+      Email__Smtp__Host: ${SMTP_HOST:-}
+      Email__Smtp__Port: ${SMTP_PORT:-587}
+      Email__Smtp__Username: ${SMTP_USERNAME:-}
+      Email__Smtp__Password: ${SMTP_PASSWORD:-}
+      Seed__SampleBooks: ${SEED_SAMPLE_BOOKS:-false}
+    volumes:
+      - dp-keys:/app/keys
+
+volumes:
+  db-data:
+  dp-keys:

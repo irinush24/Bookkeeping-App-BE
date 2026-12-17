@@ -39,7 +39,7 @@ public class UserHistoryTests : IDisposable
         var dune = await ApprovedAsync(ana, "Dune", "Borrow");
         await ApprovedAsync(ana, "Emma", "Borrow");
         await ApprovedAsync(bob, "Ulysses", "Borrow");
-        (await ana.PostAsync($"/api/loans/{dune.LoanId}/return", null)).EnsureSuccessStatusCode();
+        await _factory.ReturnLoanAsync(ana, dune.LoanId!.Value);
         var admin = await AdminAsync();
         var anaId = await UserIdAsync("ana");
 

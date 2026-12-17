@@ -102,7 +102,7 @@ public class LoanExtensionTests : IDisposable
     {
         var ana = await _factory.SignedInClientAsync("ana");
         var loan = await BorrowAsync(ana);
-        await ana.PostAsync($"/api/loans/{loan.Id}/return", null);
+        await _factory.ReturnLoanAsync(ana, loan.Id);
 
         var response = await ExtendAsync(ana, loan.Id);
 
@@ -122,11 +122,13 @@ public class LoanExtensionTests : IDisposable
     }
 
     [Fact]
-    public async Task Return_racing_with_an_extension_still_succeeds_once()
+    public async Task Accepting_a_return_racing_with_another_change_still_succeeds_once()
     {
         var ana = await _factory.SignedInClientAsync("ana");
         var loan = await BorrowAsync(ana);
         int bookId = loan.BookId;
+        (await ana.PostAsync($"/api/loans/{loan.Id}/return", null)).EnsureSuccessStatusCode();
+        var admin = await _factory.SignedInClientAsync("admin", admin: true);
         _factory.BeforeNextSave(async db =>
         {
             var other = await db.Loans.SingleAsync(l => l.Id == loan.Id);
@@ -136,7 +138,7 @@ public class LoanExtensionTests : IDisposable
             await db.SaveChangesAsync();
         });
 
-        var response = await ana.PostAsync($"/api/loans/{loan.Id}/return", null);
+        var response = await admin.PostAsync($"/api/loans/{loan.Id}/accept-return", null);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         await _factory.WithDbAsync(async db =>
@@ -166,5 +168,18 @@ public class LoanExtensionTests : IDisposable
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         await _factory.WithDbAsync(async db =>
             Assert.Equal(loan.DueAt.AddDays(14), (await db.Loans.SingleAsync(l => l.Id == loan.Id)).DueAt));
+    }
+
+    [Fact]
+    public async Task Pending_return_cannot_be_extended()
+    {
+        var ana = await _factory.SignedInClientAsync("ana");
+        var loan = await BorrowAsync(ana);
+        (await ana.PostAsync($"/api/loans/{loan.Id}/return", null)).EnsureSuccessStatusCode();
+
+        var response = await ExtendAsync(ana, loan.Id);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.False(Assert.Single((await ana.GetFromJsonAsync<List<LoanModel>>("/api/loans/mine"))!).CanExtend);
     }
 }

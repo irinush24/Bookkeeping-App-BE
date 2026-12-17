@@ -204,4 +204,20 @@ public class DashboardTests : IDisposable
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
+
+    [Fact]
+    public async Task Overdue_count_ignores_returns_flagged_on_time()
+    {
+        await SeedAsync((db, ana) =>
+        {
+            var flagged = Borrowed(ana, NewBook("Gone"), Today.AddDays(-20));
+            flagged.Loan!.ReturnRequestedAt = Today.AddDays(-10);                    // flagged before due
+            db.Requests.AddRange(flagged, Borrowed(ana, NewBook("Hamlet"), Today.AddDays(-20)));  // overdue
+        });
+
+        var current = (await StatsAsync()).Current;
+
+        Assert.Equal(2, current.ActiveLoans);
+        Assert.Equal(1, current.OverdueLoans);
+    }
 }

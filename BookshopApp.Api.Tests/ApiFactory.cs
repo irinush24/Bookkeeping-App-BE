@@ -92,6 +92,14 @@ public class ApiFactory : WebApplicationFactory<Program>
         return client;
     }
 
+    // The customer flags the return and an admin accepts it: the loan is closed and the copy is back.
+    public async Task ReturnLoanAsync(HttpClient customer, int loanId)
+    {
+        (await customer.PostAsync($"/api/loans/{loanId}/return", null)).EnsureSuccessStatusCode();
+        var admin = await SignedInClientAsync("admin", admin: true);
+        (await admin.PostAsync($"/api/loans/{loanId}/accept-return", null)).EnsureSuccessStatusCode();
+    }
+
     public async Task<int> AddBookAsync(string title = "Dune", int stock = 1, decimal price = 10m)
     {
         var book = new Book { Title = title, Author = "Author of " + title, Price = price, Stock = stock };

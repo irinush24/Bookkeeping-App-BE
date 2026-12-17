@@ -178,7 +178,9 @@ public class BookArchiveTests : IDisposable
             .Content.ReadFromJsonAsync<RequestModel>();
         await ArchiveAsync(admin, dune);
 
-        var response = await customer.PostAsync($"/api/loans/{approved!.LoanId}/return", null);
+        (await customer.PostAsync($"/api/loans/{approved!.LoanId}/return", null)).EnsureSuccessStatusCode();
+
+        var response = await admin.PostAsync($"/api/loans/{approved.LoanId}/accept-return", null);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(1, await StockAsync(dune));

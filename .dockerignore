@@ -1,0 +1,17 @@
+**/bin/
+**/obj/
+**/*.user
+.git/
+.gitignore
+.gitattributes
+.idea/
+.vs/
+.vscode/
+.superpowers/
+docs/
+*.Tests/
+.env
+.env.*
+Dockerfile
+docker-compose*.yml
+.dockerignore

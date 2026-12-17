@@ -17,7 +17,7 @@ public class LoanReminderService(BookshopDbContext db, TimeProvider time, INotif
         var loans = await db.Loans
             .Include(l => l.Request).ThenInclude(r => r.Book)
             .Include(l => l.Request).ThenInclude(r => r.User)
-            .Where(l => l.ReturnedAt == null &&
+            .Where(l => l.ReturnedAt == null && l.ReturnRequestedAt == null &&
                         ((now > l.DueAt && l.OverdueNoticeSentAt == null) ||
                          (now <= l.DueAt && l.DueAt <= soon && l.DueReminderSentAt == null)))
             .ToListAsync(cancellationToken);
