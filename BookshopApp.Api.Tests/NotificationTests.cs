@@ -168,4 +168,63 @@ public class NotificationTests : IDisposable
         var response = await client.PostAsJsonAsync("/api/auth/verify", new { token = $"valid:{googleId}:{googleId}@example.com:{googleId}" });
         response.EnsureSuccessStatusCode();
     }
+
+    // Borrows Dune for ana, flags the return and clears the approval email.
+    private async Task<(HttpClient Ana, int LoanId)> FlaggedReturnAsync()
+    {
+        var ana = await _factory.SignedInClientAsync("ana");
+        var request = await AskAsync(ana, await _factory.AddBookAsync("Dune"), "Borrow");
+        var approved = await (await (await AdminAsync()).PostAsync($"/api/requests/{request.Id}/approve", null))
+            .Content.ReadFromJsonAsync<RequestModel>();
+        _factory.Emails.Clear();
+        (await ana.PostAsync($"/api/loans/{approved!.LoanId}/return", null)).EnsureSuccessStatusCode();
+        return (ana, approved.LoanId!.Value);
+    }
+
+    [Fact]
+    public async Task Flagging_a_return_sends_nothing()
+    {
+        await FlaggedReturnAsync();
+
+        Assert.Empty(_factory.Emails.To("ana@example.com"));
+    }
+
+    [Fact]
+    public async Task Accepting_a_return_emails_the_customer()
+    {
+        var (_, loanId) = await FlaggedReturnAsync();
+
+        (await (await AdminAsync()).PostAsync($"/api/loans/{loanId}/accept-return", null)).EnsureSuccessStatusCode();
+
+        var email = Assert.Single(_factory.Emails.To("ana@example.com"));
+        Assert.Contains("return", email.Subject);
+        Assert.Contains("Dune", email.Subject);
+        Assert.Contains("Dune", email.HtmlBody);
+    }
+
+    [Fact]
+    public async Task Rejecting_a_return_emails_the_customer_with_the_due_date()
+    {
+        var (_, loanId) = await FlaggedReturnAsync();
+
+        (await (await AdminAsync()).PostAsync($"/api/loans/{loanId}/reject-return", null)).EnsureSuccessStatusCode();
+
+        var email = Assert.Single(_factory.Emails.To("ana@example.com"));
+        Assert.Contains("Dune", email.Subject);
+        Assert.Contains("received", email.HtmlBody);
+        Assert.Contains("15 December 2026", email.HtmlBody);
+    }
+
+    [Fact]
+    public async Task Rejecting_a_return_after_the_due_date_says_it_is_overdue()
+    {
+        var (_, loanId) = await FlaggedReturnAsync();
+        _factory.Time.Advance(TimeSpan.FromDays(15));
+
+        (await (await AdminAsync()).PostAsync($"/api/loans/{loanId}/reject-return", null)).EnsureSuccessStatusCode();
+
+        var email = Assert.Single(_factory.Emails.To("ana@example.com"));
+        Assert.Contains("was due back on <strong>15 December 2026</strong>", email.HtmlBody);
+        Assert.Contains("overdue", email.HtmlBody);
+    }
 }

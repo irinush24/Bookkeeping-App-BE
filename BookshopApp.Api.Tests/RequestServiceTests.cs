@@ -48,6 +48,7 @@ public class RequestServiceTests
         public Task<BookModel> GetAsync(int id, bool isAdmin) => throw new NotImplementedException();
         public Task<BookModel> ArchiveAsync(int adminId, int bookId) => throw new NotImplementedException();
         public Task<BookModel> UnarchiveAsync(int bookId) => throw new NotImplementedException();
+        public Task DeleteAsync(int bookId) => throw new NotImplementedException();
         public Task<BookModel> CreateAsync(BookInput input) => throw new NotImplementedException();
         public Task<BookModel> UpdateAsync(int id, BookInput input) => throw new NotImplementedException();
         public Task<BookModel> RestockAsync(int id, int quantity) => throw new NotImplementedException();

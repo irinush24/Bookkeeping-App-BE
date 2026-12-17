@@ -1,5 +1,7 @@
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
 using Bookshop_App_BE.Auth;
 using Bookshop_App_BE.Email;
 using Bookshop_App_BE.ErrorHandling;
@@ -35,6 +37,13 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     };
     options.Events.OnValidatePrincipal = UserPrincipal.ValidateAsync;
 });
+
+// Data Protection encrypts the auth cookie. Its keys live in memory/the user profile by default, so in a container
+// every restart would sign everyone out; DataProtection:KeysPath points them at a persistent volume.
+var dataProtection = builder.Services.AddDataProtection().SetApplicationName("BookshopApp");
+var keysPath = builder.Configuration["DataProtection:KeysPath"];
+if (!string.IsNullOrWhiteSpace(keysPath))
+    dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keysPath));
 
 builder.Services.AddControllers()
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false)));
@@ -84,9 +93,16 @@ builder.Services.AddExceptionHandler<ServiceExceptionHandler>();
 
 var app = builder.Build();
 
+if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+{
+    // Used by the container; locally run dotnet ef database update instead.
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<BookshopDbContext>().Database.MigrateAsync();
+}
+
 if (app.Configuration.GetValue<bool>("Seed:SampleBooks"))
 {
-    // Needs the database to be migrated first (dotnet ef database update).
+    // Needs the database to be migrated first (Database:MigrateOnStartup or dotnet ef database update).
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<BookshopDbContext>();
     var time = scope.ServiceProvider.GetRequiredService<TimeProvider>();
