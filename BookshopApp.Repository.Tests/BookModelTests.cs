@@ -1,3 +1,4 @@
+//god has forsaken us
 using BookshopApp.Repository.Entities;
 using Microsoft.EntityFrameworkCore;
 

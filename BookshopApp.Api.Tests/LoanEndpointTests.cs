@@ -46,8 +46,10 @@ public class LoanEndpointTests : IDisposable
         Assert.False(loan.IsOverdue);
     }
 
+    private Task<HttpClient> AdminAsync() => _factory.SignedInClientAsync("admin", admin: true);
+
     [Fact]
-    public async Task Return_sets_returned_at_and_restores_stock()
+    public async Task Return_marks_pending_and_keeps_stock()
     {
         var bookId = await _factory.AddBookAsync(stock: 1);
         var customer = await _factory.SignedInClientAsync("g-1");
@@ -58,8 +60,9 @@ public class LoanEndpointTests : IDisposable
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var loan = await response.Content.ReadFromJsonAsync<LoanModel>();
-        Assert.Equal(_factory.Time.GetUtcNow().UtcDateTime, loan!.ReturnedAt);
-        Assert.Equal(1, await StockAsync(bookId));
+        Assert.Equal(_factory.Time.GetUtcNow().UtcDateTime, loan!.ReturnRequestedAt);
+        Assert.Null(loan.ReturnedAt);
+        Assert.Equal(0, await StockAsync(bookId));
     }
 
     [Fact]
@@ -73,7 +76,127 @@ public class LoanEndpointTests : IDisposable
         var response = await customer.PostAsync($"/api/loans/{loanId}/return", null);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(0, await StockAsync(bookId));
+    }
+
+    [Fact]
+    public async Task Accept_return_closes_loan_and_restores_stock()
+    {
+        var bookId = await _factory.AddBookAsync(stock: 1);
+        var customer = await _factory.SignedInClientAsync("g-1");
+        var loanId = await BorrowAsync(customer, bookId);
+        await customer.PostAsync($"/api/loans/{loanId}/return", null);
+        _factory.Time.Advance(TimeSpan.FromDays(1));
+
+        var response = await (await AdminAsync()).PostAsync($"/api/loans/{loanId}/accept-return", null);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var loan = await response.Content.ReadFromJsonAsync<LoanModel>();
+        Assert.Equal(_factory.Time.GetUtcNow().UtcDateTime, loan!.ReturnedAt);
         Assert.Equal(1, await StockAsync(bookId));
+    }
+
+    [Fact]
+    public async Task Accept_unflagged_loan_returns_409()
+    {
+        var bookId = await _factory.AddBookAsync(stock: 1);
+        var loanId = await BorrowAsync(await _factory.SignedInClientAsync("g-1"), bookId);
+
+        var response = await (await AdminAsync()).PostAsync($"/api/loans/{loanId}/accept-return", null);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(0, await StockAsync(bookId));
+    }
+
+    [Fact]
+    public async Task Accept_twice_returns_409()
+    {
+        var bookId = await _factory.AddBookAsync(stock: 1);
+        var customer = await _factory.SignedInClientAsync("g-1");
+        var loanId = await BorrowAsync(customer, bookId);
+        await customer.PostAsync($"/api/loans/{loanId}/return", null);
+        var admin = await AdminAsync();
+        await admin.PostAsync($"/api/loans/{loanId}/accept-return", null);
+
+        var response = await admin.PostAsync($"/api/loans/{loanId}/accept-return", null);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(1, await StockAsync(bookId));
+    }
+
+    [Fact]
+    public async Task Accept_as_customer_returns_403()
+    {
+        var bookId = await _factory.AddBookAsync(stock: 1);
+        var customer = await _factory.SignedInClientAsync("g-1");
+        var loanId = await BorrowAsync(customer, bookId);
+        await customer.PostAsync($"/api/loans/{loanId}/return", null);
+
+        var response = await customer.PostAsync($"/api/loans/{loanId}/accept-return", null);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal(0, await StockAsync(bookId));
+    }
+
+    [Fact]
+    public async Task Reject_return_clears_pending_and_keeps_stock()
+    {
+        var bookId = await _factory.AddBookAsync(stock: 1);
+        var customer = await _factory.SignedInClientAsync("g-1");
+        var loanId = await BorrowAsync(customer, bookId);
+        await customer.PostAsync($"/api/loans/{loanId}/return", null);
+
+        var response = await (await AdminAsync()).PostAsync($"/api/loans/{loanId}/reject-return", null);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var loan = await response.Content.ReadFromJsonAsync<LoanModel>();
+        Assert.Null(loan!.ReturnRequestedAt);
+        Assert.Null(loan.ReturnedAt);
+        Assert.Equal(0, await StockAsync(bookId));
+    }
+
+    [Fact]
+    public async Task Reject_unflagged_loan_returns_409()
+    {
+        var loanId = await BorrowAsync(await _factory.SignedInClientAsync("g-1"), await _factory.AddBookAsync());
+
+        var response = await (await AdminAsync()).PostAsync($"/api/loans/{loanId}/reject-return", null);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Reject_as_customer_returns_403()
+    {
+        var customer = await _factory.SignedInClientAsync("g-1");
+        var loanId = await BorrowAsync(customer, await _factory.AddBookAsync());
+        await customer.PostAsync($"/api/loans/{loanId}/return", null);
+
+        var response = await customer.PostAsync($"/api/loans/{loanId}/reject-return", null);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Rejected_return_can_be_flagged_again()
+    {
+        var customer = await _factory.SignedInClientAsync("g-1");
+        var loanId = await BorrowAsync(customer, await _factory.AddBookAsync());
+        await customer.PostAsync($"/api/loans/{loanId}/return", null);
+        await (await AdminAsync()).PostAsync($"/api/loans/{loanId}/reject-return", null);
+
+        var response = await customer.PostAsync($"/api/loans/{loanId}/return", null);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotNull((await response.Content.ReadFromJsonAsync<LoanModel>())!.ReturnRequestedAt);
+    }
+
+    [Fact]
+    public async Task Accept_unknown_loan_returns_404()
+    {
+        var response = await (await AdminAsync()).PostAsync("/api/loans/9999/accept-return", null);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]
@@ -131,5 +254,56 @@ public class LoanEndpointTests : IDisposable
         var response = await customer.PostAsJsonAsync("/api/requests", new { bookId, type = "Buy" });
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    // The fake clock also expires the 7-day sign-in cookie, so sign in again after moving it far
+    private async Task<HttpClient> LaterAsync(int days, string googleId = "g-1")
+    {
+        _factory.Time.Advance(TimeSpan.FromDays(days));
+        return await _factory.SignedInClientAsync(googleId);
+    }
+
+    [Fact]
+    public async Task Pending_list_shows_only_flagged_loans_oldest_first()
+    {
+        var customer = await _factory.SignedInClientAsync("g-1");
+        var first = await BorrowAsync(customer, await _factory.AddBookAsync("One"));
+        var second = await BorrowAsync(customer, await _factory.AddBookAsync("Two"));
+        await BorrowAsync(customer, await _factory.AddBookAsync("Three"));
+        await customer.PostAsync($"/api/loans/{second}/return", null);
+        _factory.Time.Advance(TimeSpan.FromDays(1));
+        await customer.PostAsync($"/api/loans/{first}/return", null);
+
+        var pending = await (await AdminAsync()).GetFromJsonAsync<List<LoanModel>>("/api/loans?returnPending=true");
+
+        Assert.Equal([second, first], pending!.Select(l => l.Id));
+    }
+
+    [Fact]
+    public async Task Flagged_on_time_is_not_overdue_while_waiting()
+    {
+        var loanId = await BorrowAsync(await _factory.SignedInClientAsync("g-1"), await _factory.AddBookAsync());
+        await (await LaterAsync(9)).PostAsync($"/api/loans/{loanId}/return", null);
+        var customer = await LaterAsync(10);
+
+        var mine = await customer.GetFromJsonAsync<List<LoanModel>>("/api/loans/mine");
+        var overdue = await (await AdminAsync()).GetFromJsonAsync<List<LoanModel>>("/api/loans?overdue=true");
+
+        Assert.False(Assert.Single(mine!).IsOverdue);
+        Assert.Empty(overdue!);
+    }
+
+    [Fact]
+    public async Task Rejected_after_due_date_is_overdue_again()
+    {
+        var loanId = await BorrowAsync(await _factory.SignedInClientAsync("g-1"), await _factory.AddBookAsync());
+        await (await LaterAsync(9)).PostAsync($"/api/loans/{loanId}/return", null);
+        var customer = await LaterAsync(10);
+
+        var rejected = await (await AdminAsync()).PostAsync($"/api/loans/{loanId}/reject-return", null);
+
+        Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
+        Assert.True((await rejected.Content.ReadFromJsonAsync<LoanModel>())!.IsOverdue);
+        Assert.True(Assert.Single((await customer.GetFromJsonAsync<List<LoanModel>>("/api/loans/mine"))!).IsOverdue);
     }
 }

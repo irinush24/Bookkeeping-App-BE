@@ -74,6 +74,23 @@ public class Notifications(IEmailOutbox outbox, EmailOptions options) : INotific
             "<p>You can't borrow other books until it's back.</p>");
     }
 
+    public void ReturnAccepted(Loan loan)
+    {
+        Send(loan.Request.User, $"{loan.Request.Book.Title} return confirmed",
+            $"<p>We've got <strong>{Html(loan.Request.Book.Title)}</strong> back. Your loan is closed. Thanks!</p>");
+    }
+
+    public void ReturnRejected(Loan loan, bool overdue)
+    {
+        var due = overdue
+            ? $"It was due back on <strong>{Date(loan.DueAt)}</strong> and is now overdue, so you can't borrow other books until it's back."
+            : $"It's due back on <strong>{Date(loan.DueAt)}</strong>.";
+        Send(loan.Request.User, $"{loan.Request.Book.Title} return not received",
+            $"<p>We haven't received <strong>{Html(loan.Request.Book.Title)}</strong> yet, so your loan is still open. " +
+            $"{due}</p>" +
+            "<p>If you think this is a mistake, please contact the shop.</p>");
+    }
+
     public void PromotedToAdmin(User user)
     {
         Send(user, "You're now a Bookshop admin",

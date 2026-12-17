@@ -159,6 +159,9 @@ namespace BookshopApp.Repository.Migrations
                     b.Property<int>("RequestId")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime?>("ReturnRequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime?>("ReturnedAt")
                         .HasColumnType("timestamp with time zone");
 

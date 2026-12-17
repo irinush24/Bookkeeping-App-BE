@@ -12,5 +12,7 @@ public interface INotifications
     void RefundDecided(Refund refund);
     void LoanDueSoon(Loan loan);
     void LoanOverdue(Loan loan);
+    void ReturnAccepted(Loan loan);
+    void ReturnRejected(Loan loan, bool overdue);
     void PromotedToAdmin(User user);
 }

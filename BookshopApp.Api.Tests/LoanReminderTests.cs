@@ -83,7 +83,8 @@ public class LoanReminderTests : IDisposable
     {
         var loanId = await BorrowAsync();
         var ana = await _factory.SignedInClientAsync("ana");
-        (await ana.PostAsync($"/api/loans/{loanId}/return", null)).EnsureSuccessStatusCode();
+        await _factory.ReturnLoanAsync(ana, loanId);
+        _factory.Emails.Clear();
         MoveTo(16);
 
         await _factory.RunLoanRemindersAsync();
@@ -109,5 +110,18 @@ public class LoanReminderTests : IDisposable
 
         Assert.Equal(["Dune is due on 15 December 2026", "Dune is due on 29 December 2026"], Subjects());
         Assert.DoesNotContain("extend this loan", _factory.Emails.Sent[1].HtmlBody);
+    }
+
+    [Fact]
+    public async Task Pending_return_sends_nothing()
+    {
+        var loanId = await BorrowAsync();
+        var ana = await _factory.SignedInClientAsync("ana");
+        (await ana.PostAsync($"/api/loans/{loanId}/return", null)).EnsureSuccessStatusCode();
+        MoveTo(16);
+
+        await _factory.RunLoanRemindersAsync();
+
+        Assert.Empty(_factory.Emails.To("ana@example.com"));
     }
 }

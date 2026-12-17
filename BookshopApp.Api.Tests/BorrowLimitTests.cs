@@ -88,7 +88,7 @@ public class BorrowLimitTests : IDisposable
         var first = await BorrowAsync(ana, "One");
         await BorrowAsync(ana, "Two");
         await BorrowAsync(ana, "Three");
-        await ana.PostAsync($"/api/loans/{first.LoanId}/return", null);
+        await _factory.ReturnLoanAsync(ana, first.LoanId!.Value);
 
         var response = await RequestAsync(ana, await _factory.AddBookAsync("Four"));
 
@@ -145,7 +145,7 @@ public class BorrowLimitTests : IDisposable
         var late = await BorrowAsync(ana, "One");
         _factory.Time.Advance(TimeSpan.FromDays(15));
         ana = await _factory.SignedInClientAsync("ana");
-        await ana.PostAsync($"/api/loans/{late.LoanId}/return", null);
+        await _factory.ReturnLoanAsync(ana, late.LoanId!.Value);
 
         var response = await RequestAsync(ana, await _factory.AddBookAsync("Two"));
 
@@ -211,5 +211,53 @@ public class BorrowLimitTests : IDisposable
         var response = await (await AdminAsync()).PostAsync($"/api/requests/{buy.Id}/approve", null);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Flagging_late_stays_overdue_until_accepted()
+    {
+        var ana = await _factory.SignedInClientAsync("ana");
+        var late = await BorrowAsync(ana, "One");
+        _factory.Time.Advance(TimeSpan.FromDays(15));
+        ana = await _factory.SignedInClientAsync("ana");
+        (await ana.PostAsync($"/api/loans/{late.LoanId}/return", null)).EnsureSuccessStatusCode();
+        var two = await _factory.AddBookAsync("Two");
+
+        var blocked = await RequestAsync(ana, two);
+        (await (await AdminAsync()).PostAsync($"/api/loans/{late.LoanId}/accept-return", null)).EnsureSuccessStatusCode();
+        var allowed = await RequestAsync(ana, two);
+
+        Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, allowed.StatusCode);
+    }
+
+    [Fact]
+    public async Task Flagged_on_time_does_not_block_borrowing()
+    {
+        var ana = await _factory.SignedInClientAsync("ana");
+        var loan = await BorrowAsync(ana, "One");
+        _factory.Time.Advance(TimeSpan.FromDays(9));
+        ana = await _factory.SignedInClientAsync("ana");
+        (await ana.PostAsync($"/api/loans/{loan.LoanId}/return", null)).EnsureSuccessStatusCode();
+        _factory.Time.Advance(TimeSpan.FromDays(10));
+        ana = await _factory.SignedInClientAsync("ana");
+
+        var response = await RequestAsync(ana, await _factory.AddBookAsync("Two"));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Pending_return_still_counts_toward_limit()
+    {
+        var ana = await _factory.SignedInClientAsync("ana");
+        var first = await BorrowAsync(ana, "One");
+        await BorrowAsync(ana, "Two");
+        await BorrowAsync(ana, "Three");
+        (await ana.PostAsync($"/api/loans/{first.LoanId}/return", null)).EnsureSuccessStatusCode();
+
+        var response = await RequestAsync(ana, await _factory.AddBookAsync("Four"));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
 }

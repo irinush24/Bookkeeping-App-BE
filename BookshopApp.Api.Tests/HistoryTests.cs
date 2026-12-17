@@ -28,7 +28,7 @@ public class HistoryTests : IDisposable
         var ana = await _factory.SignedInClientAsync("ana");
         var returned = await RequestAsync(ana, "Dune", "Borrow");
         await RequestAsync(ana, "Emma", "Borrow");
-        await ana.PostAsync($"/api/loans/{returned.LoanId}/return", null);
+        await _factory.ReturnLoanAsync(ana, returned.LoanId!.Value);
 
         var all = await ana.GetFromJsonAsync<List<LoanModel>>("/api/loans/mine");
         var active = await ana.GetFromJsonAsync<List<LoanModel>>("/api/loans/mine?status=active");

@@ -172,7 +172,7 @@ public class RequestService(BookshopDbContext db, TimeProvider time, IBookServic
         var now = time.GetUtcNow().UtcDateTime;
         var activeLoans = db.Loans.Where(l => l.Request.UserId == userId && l.ReturnedAt == null);
 
-        if (await activeLoans.AnyAsync(l => now > l.DueAt))
+        if (await activeLoans.AnyAsync(l => (l.ReturnRequestedAt ?? now) > l.DueAt))
             throw new ConflictException("Return your overdue books before borrowing more");
 
         var held = await activeLoans.CountAsync();

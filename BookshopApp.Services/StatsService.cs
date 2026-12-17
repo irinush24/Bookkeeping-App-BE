@@ -53,7 +53,7 @@ public class StatsService(BookshopDbContext db, TimeProvider time) : IStatsServi
             await pending.CountAsync(r => r.Type == RequestType.Buy),
             await db.Refunds.CountAsync(r => r.Status == RequestStatus.Pending),
             await activeLoans.CountAsync(),
-            await activeLoans.CountAsync(l => now > l.DueAt),
+            await activeLoans.CountAsync(l => (l.ReturnRequestedAt ?? now) > l.DueAt),
             lowStock);
     }
 

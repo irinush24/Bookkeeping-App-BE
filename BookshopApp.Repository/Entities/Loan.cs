@@ -20,6 +20,9 @@ public class Loan
     // Null while the book is still out.
     public DateTime? ReturnedAt { get; set; }
 
+    // Set when the customer says they returned the book; cleared if an admin rejects it.
+    public DateTime? ReturnRequestedAt { get; set; }
+
     // Set when the customer used their one extension.
     public DateTime? ExtendedAt { get; set; }
 
