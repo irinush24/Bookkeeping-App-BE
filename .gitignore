@@ -365,3 +365,5 @@ FodyWeavers.xsd
 # Docker Compose secrets
 .env
 
+# Cloud Run settings (copy of cloudrun-env.example.yaml)
+cloudrun-env.yaml

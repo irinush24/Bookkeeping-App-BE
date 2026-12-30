@@ -1,0 +1,22 @@
+# Plain (non-secret) settings for the Cloud Run service. Copy to cloudrun-env.yaml (git-ignored),
+# fill in, and pass with: gcloud run deploy ... --env-vars-file cloudrun-env.yaml
+# Secrets (database, Google client ID, SMTP password) come from Secret Manager instead; see docs/deploy.md.
+
+ASPNETCORE_ENVIRONMENT: "Production"
+
+# The Firebase Hosting address: CORS and links in emails
+Cors__AllowedOrigins__0: "https://YOUR-PROJECT.web.app"
+Email__AppUrl: "https://YOUR-PROJECT.web.app"
+
+# Google accounts that become admins when they sign in
+Admin__Emails__0: ""
+Admin__Emails__1: ""
+
+# Gmail SMTP (the password is in Secret Manager). Leave Email__Smtp__Host empty to only log emails.
+Email__FromAddress: "bookshopapp.noreply@gmail.com"
+Email__Smtp__Host: "smtp.gmail.com"
+Email__Smtp__Port: "587"
+Email__Smtp__Username: ""
+
+# Adds 10 sample books and genres to an empty database
+Seed__SampleBooks: "true"

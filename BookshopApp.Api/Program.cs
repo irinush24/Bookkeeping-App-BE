@@ -16,7 +16,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
 .AddCookie(options =>
 {
-    options.Cookie.Name = "bookshop.auth";
+    // Firebase Hosting strips every cookie except "__session" before forwarding /api requests to Cloud Run.
+    options.Cookie.Name = "__session";
     options.Cookie.HttpOnly = true;
     // The React app runs on another site (http://localhost:5173 locally), so the cookie must be cross-site.
     options.Cookie.SameSite = SameSiteMode.None;
@@ -38,12 +39,11 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     options.Events.OnValidatePrincipal = UserPrincipal.ValidateAsync;
 });
 
-// Data Protection encrypts the auth cookie. Its keys live in memory/the user profile by default, so in a container
-// every restart would sign everyone out; DataProtection:KeysPath points them at a persistent volume.
-var dataProtection = builder.Services.AddDataProtection().SetApplicationName("BookshopApp");
-var keysPath = builder.Configuration["DataProtection:KeysPath"];
-if (!string.IsNullOrWhiteSpace(keysPath))
-    dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keysPath));
+// Data Protection encrypts the auth cookie. Its keys would otherwise live in memory or on the container's disk, which
+// Cloud Run throws away, so every restart would sign everyone out; keeping them in Postgres avoids that.
+builder.Services.AddDataProtection()
+    .SetApplicationName("BookshopApp")
+    .PersistKeysToDbContext<BookshopDbContext>();
 
 builder.Services.AddControllers()
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false)));
