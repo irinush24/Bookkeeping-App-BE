@@ -37,9 +37,6 @@ services:
       Email__Smtp__Username: ${SMTP_USERNAME:-}
       Email__Smtp__Password: ${SMTP_PASSWORD:-}
       Seed__SampleBooks: ${SEED_SAMPLE_BOOKS:-false}
-    volumes:
-      - dp-keys:/app/keys
 
 volumes:
   db-data:
-  dp-keys:

@@ -1,9 +1,10 @@
 using BookshopApp.Repository.Entities;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace BookshopApp.Repository;
 
-public class BookshopDbContext(DbContextOptions<BookshopDbContext> options) : DbContext(options)
+public class BookshopDbContext(DbContextOptions<BookshopDbContext> options) : DbContext(options), IDataProtectionKeyContext
 {
     public DbSet<User> Users => Set<User>();
     public DbSet<Book> Books => Set<Book>();
@@ -12,6 +13,9 @@ public class BookshopDbContext(DbContextOptions<BookshopDbContext> options) : Db
     public DbSet<Genre> Genres => Set<Genre>();
     public DbSet<BookGenre> BookGenres => Set<BookGenre>();
     public DbSet<Refund> Refunds => Set<Refund>();
+
+    // Keys that encrypt the sign-in cookie (ASP.NET Core Data Protection).
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

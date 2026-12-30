@@ -12,13 +12,10 @@ COPY BookshopApp.Services/ BookshopApp.Services/
 COPY BookshopApp.Repository/ BookshopApp.Repository/
 RUN dotnet publish BookshopApp.Api/BookshopApp.Api.csproj -c Release -o /app/publish --no-restore
 
-# Runtime stage: runs as the image's non-root "app" user and listens on 8080.
+# Runtime stage: runs as the image's non-root "app" user and listens on 8080 (Cloud Run's default port).
+# Sign-in (Data Protection) keys are stored in Postgres, so the container needs no volume.
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
-
-# Data Protection keys go here; mount a volume on it so sign-ins survive restarts.
-# Created up front so a new named volume is owned by the "app" user.
-RUN mkdir -p /app/keys && chown app:app /app/keys
 
 COPY --from=build /app/publish .
 
@@ -26,7 +23,6 @@ COPY --from=build /app/publish .
 # so the app knows requests were https.
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     ASPNETCORE_FORWARDEDHEADERS_ENABLED=true \
-    DataProtection__KeysPath=/app/keys \
     Database__MigrateOnStartup=true
 
 USER app

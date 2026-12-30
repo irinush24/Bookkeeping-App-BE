@@ -35,10 +35,41 @@ public class AuthEndpointTests : IDisposable
         Assert.Equal("ana@example.com", user.Email);
 
         var cookie = Assert.Single(response.Headers.GetValues("Set-Cookie")).ToLowerInvariant();
-        Assert.StartsWith("bookshop.auth=", cookie);
+        Assert.StartsWith("__session=", cookie);
         Assert.Contains("httponly", cookie);
         Assert.Contains("samesite=none", cookie);
         Assert.Contains("secure", cookie);
+    }
+
+    // Firebase Hosting forwards only the __session cookie, so the old name must no longer sign anyone in.
+    [Fact]
+    public async Task Old_cookie_name_is_ignored()
+    {
+        var setCookie = Assert.Single((await VerifyAsync()).Headers.GetValues("Set-Cookie"));
+        var value = setCookie.Split(';')[0].Split('=', 2)[1];
+
+        var client = _factory.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            HandleCookies = false
+        });
+
+        var oldName = new HttpRequestMessage(HttpMethod.Get, "/api/auth/me");
+        oldName.Headers.Add("Cookie", $"bookshop.auth={value}");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(oldName)).StatusCode);
+
+        var newName = new HttpRequestMessage(HttpMethod.Get, "/api/auth/me");
+        newName.Headers.Add("Cookie", $"__session={value}");
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(newName)).StatusCode);
+    }
+
+    // Cloud Run has no lasting disk: the cookie's encryption keys must be saved in the database.
+    [Fact]
+    public async Task Keys_are_stored_in_the_database()
+    {
+        (await VerifyAsync()).EnsureSuccessStatusCode();
+
+        await _factory.WithDbAsync(async db => Assert.True(await db.DataProtectionKeys.CountAsync() >= 1));
     }
 
     [Fact]
