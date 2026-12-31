@@ -138,7 +138,8 @@ open the OAuth client whose ID is in `google-client-id`. Add these to **Authoris
 
 ## 8. Redeploying after changes
 
-- API: steps 4 and 5. The new version runs any new migrations when it starts.
+- API: automatic on every push to `main` once section 9 is set up. By hand: steps 4 and 5.
+  Either way, the new version runs any new migrations when it starts.
 - React app: `npm run build && firebase deploy --only hosting`.
 
 The free image storage is 0.5 GB. Delete old images now and then in
@@ -163,6 +164,55 @@ request arrives, or be lost if the instance is shut down first. Two choices:
   allowance. Left on for weeks with steady traffic, it may not be, which is why you switch it back.
 - **Otherwise:** leave the default. Emails usually go out while people keep using the site, but some
   may arrive late or not at all.
+
+## 9. Automatic deploys (GitHub Actions)
+
+`.github/workflows/deploy.yml` runs on every push to `main`: it runs the tests and, if they pass,
+builds the image, pushes it and deploys it to Cloud Run. Only the image changes: the service keeps
+the settings and secrets from step 5. The **Run workflow** button on the repo's Actions tab
+redeploys `main` by hand.
+
+GitHub signs in to Google Cloud with **Workload Identity Federation**: Google trusts tokens that
+GitHub issues for this repo's `main` branch, and nothing else. No key is stored on GitHub, so this
+needs no repo secrets and no admin rights on the repo.
+
+One-time setup, in Cloud Shell (with `PROJECT` and `REGION` exported as at the top):
+
+```bash
+gcloud services enable iamcredentials.googleapis.com sts.googleapis.com
+NUMBER=$(gcloud projects describe $PROJECT --format='value(projectNumber)')
+SA=github-deploy@$PROJECT.iam.gserviceaccount.com
+
+# The account the workflow acts as: it may push images and deploy new revisions, nothing more
+gcloud iam service-accounts create github-deploy --display-name="GitHub Actions deploy"
+gcloud projects add-iam-policy-binding $PROJECT --member="serviceAccount:$SA" --role=roles/run.developer
+gcloud artifacts repositories add-iam-policy-binding bookshop --location=$REGION \
+  --member="serviceAccount:$SA" --role=roles/artifactregistry.writer
+# Deploying a revision means running it as Cloud Run's account, which needs this
+gcloud iam service-accounts add-iam-policy-binding $NUMBER-compute@developer.gserviceaccount.com \
+  --member="serviceAccount:$SA" --role=roles/iam.serviceAccountUser
+
+# Trust GitHub's tokens, but only for this repository's main branch.
+# The numeric repository ID stays the same if the repo is renamed or moved, unlike its name.
+gcloud iam workload-identity-pools create github --location=global --display-name="GitHub Actions"
+gcloud iam workload-identity-pools providers create-oidc github \
+  --location=global --workload-identity-pool=github --display-name="GitHub" \
+  --issuer-uri=https://token.actions.githubusercontent.com \
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository_id=assertion.repository_id,attribute.ref=assertion.ref" \
+  --attribute-condition="assertion.repository_id == '1424378640' && assertion.ref == 'refs/heads/main'"
+gcloud iam service-accounts add-iam-policy-binding $SA --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/$NUMBER/locations/global/workloadIdentityPools/github/attribute.repository_id/1424378640"
+```
+
+`deploy.yml` names the provider and the account directly (they are not secrets). If you use another
+Google Cloud project, change the project number and ID there and in `IMAGE`.
+
+Things to know:
+- Every merge to `main` goes live, migrations included. A failing test stops the deploy, but a bad
+  migration that passes the tests still reaches the production database.
+- Runs from other branches, forks and pull requests cannot deploy: the trust rule only accepts `main`.
+- Each deploy pushes a new image (tagged with the commit and `latest`). Delete old ones now and then
+  (see step 8): the free storage is 0.5 GB.
 
 ## Before presenting
 

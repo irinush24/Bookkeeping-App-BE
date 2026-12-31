@@ -1,0 +1,56 @@
+# Tests every push to main, then builds the Docker image and deploys it to Cloud Run.
+# Google Cloud trusts this workflow through Workload Identity Federation, so no key is stored on GitHub.
+# One-time Google Cloud setup: docs/deploy.md, "Automatic deploys (GitHub Actions)".
+name: Deploy API
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # "Run workflow" button on the Actions tab, to redeploy main by hand
+
+# One deploy at a time; a newer push waits for the running one instead of cancelling it mid-deploy.
+concurrency:
+  group: deploy-api
+  cancel-in-progress: false
+
+env:
+  REGION: europe-west1
+  SERVICE: bookshop-api
+  IMAGE: europe-west1-docker.pkg.dev/bookshop-app-7889c/bookshop/api
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test "Bookshop App BE.slnx"
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # lets the job ask GitHub for a token that proves which repo and branch it runs for
+    steps:
+      - uses: actions/checkout@v7
+
+      # Third-party actions that handle the Google Cloud sign-in are pinned to exact commits, so a moved tag can't change them
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: projects/373078778179/locations/global/workloadIdentityPools/github/providers/github
+          service_account: github-deploy@bookshop-app-7889c.iam.gserviceaccount.com
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      - name: Build and push the image
+        run: |
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker build -t "$IMAGE:$GITHUB_SHA" -t "$IMAGE:latest" .
+          docker push --all-tags "$IMAGE"
+
+      # Only the image changes: the service keeps its settings and secrets from the last deploy.
+      - name: Deploy to Cloud Run
+        run: gcloud run deploy "$SERVICE" --image "$IMAGE:$GITHUB_SHA" --region "$REGION" --quiet
