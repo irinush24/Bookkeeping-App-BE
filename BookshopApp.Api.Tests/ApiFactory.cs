@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using BookshopApp.Repository;
 using BookshopApp.Repository.Entities;
+using BookshopApp.Services;
 using BookshopApp.Services.Email;
 using BookshopApp.Services.Interfaces;
 using Bookshop_App_BE.Email;
@@ -160,6 +161,8 @@ public class ApiFactory : WebApplicationFactory<Program>
     // Token format: "valid:<googleId>:<email>:<name>"; anything else is rejected.
     private class FakeAuthService : IAuthService
     {
+        public string? DesktopClientId => "test-desktop-client-id";
+
         public Task<GoogleValidationResult> ValidateGoogleTokenAsync(string token)
         {
             var parts = token.Split(':');
@@ -174,6 +177,14 @@ public class ApiFactory : WebApplicationFactory<Program>
                 Email = parts[2],
                 Name = parts[3]
             });
+        }
+
+        public Task<GoogleValidationResult> ExchangeDesktopCodeAsync(string code, string codeVerifier, string redirectUri)
+        {
+            if (string.IsNullOrWhiteSpace(codeVerifier) || !AuthService.IsLoopbackRedirectUri(redirectUri))
+                return Task.FromResult(new GoogleValidationResult { IsValid = false, ErrorMessage = "Invalid desktop OAuth request" });
+
+            return ValidateGoogleTokenAsync(code);
         }
     }
 }

@@ -117,4 +117,45 @@ public class AuthEndpointTests : IDisposable
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
+
+    [Fact]
+    public async Task Desktop_config_returns_client_id()
+    {
+        var response = await _client.GetAsync("/api/auth/desktop-config");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains("test-desktop-client-id", body);
+    }
+
+    [Fact]
+    public async Task Google_desktop_with_valid_code_signs_in_and_sets_cookie()
+    {
+        var response = await _client.PostAsJsonAsync("/api/auth/google-desktop", new
+        {
+            code = ValidToken,
+            codeVerifier = "test-verifier",
+            redirectUri = "http://127.0.0.1:54321/callback/"
+        });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var user = await response.Content.ReadFromJsonAsync<UserModel>();
+        Assert.Equal("ana@example.com", user!.Email);
+
+        var me = await _client.GetFromJsonAsync<UserModel>("/api/auth/me");
+        Assert.Equal(user, me);
+    }
+
+    [Fact]
+    public async Task Google_desktop_rejects_non_loopback_redirect_uri()
+    {
+        var response = await _client.PostAsJsonAsync("/api/auth/google-desktop", new
+        {
+            code = ValidToken,
+            codeVerifier = "test-verifier",
+            redirectUri = "https://evil.example.com/callback"
+        });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
 }
